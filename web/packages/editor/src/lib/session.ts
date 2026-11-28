@@ -76,6 +76,8 @@ export interface Session {
   search?: { enabled?: boolean } | null;
   /** LINK-04 (ADR-081): `[[`, Linked from and previews; unlinked mentions when the host has search. */
   links?: { enabled?: boolean; mentions?: boolean; urlPatterns?: string[] } | null;
+  /** PLUG-05 (ADR-083): the marketplace shows; `admin` = perms.plugins "admin" (manage, policy). */
+  plugins?: { enabled?: boolean; admin?: boolean } | null;
   /** AUTO-06 (ADR-067): the automation panel; `canEdit` = edit access and perms.automate. */
   automation?: { enabled?: boolean; canEdit?: boolean; history?: boolean; limits?: import("../automation/model").Limits } | null;
   /** BSDK-01: the SDK block packages this host enables (docs/15 §2). */

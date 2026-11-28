@@ -105,11 +105,11 @@ pub struct Refused {
 
 /// One installed package's files, in memory.
 #[derive(Debug, Default)]
-struct Files {
+pub struct Files {
     /// Published path inside the package → bytes.
-    by_path: HashMap<String, Arc<Vec<u8>>>,
+    pub(crate) by_path: HashMap<String, Arc<Vec<u8>>>,
     /// SRI of the migrations script, when the manifest names one.
-    migrations_sri: Option<String>,
+    pub(crate) migrations_sri: Option<String>,
 }
 
 /// The packages this server installed.
@@ -156,8 +156,9 @@ fn read_inside(dir: &Path, rel: &str, max: u64, what: &str) -> Result<Vec<u8>, S
 /// Reads a file of a package: (path inside it, size limit, what it is for messages).
 type ReadFile<'a> = &'a dyn Fn(&str, u64, &str) -> Result<Vec<u8>, String>;
 
-/// A package from its manifest bytes and a file reader (a directory, or files compiled in).
-fn check_package(
+/// A package from its manifest bytes and a file reader (a directory, files compiled in, or a
+/// plugin's `blocks/<name>/`).
+pub(crate) fn check_package(
     manifest: &[u8],
     first_party: bool,
     read: ReadFile,
@@ -331,6 +332,39 @@ impl Installed {
             let (network, members) = specs.effective(m);
             d["permissions"] =
                 json!({"network": network, "members": if members { "read" } else { "none" }});
+            out.push(d);
+        }
+        out
+    }
+
+    /// [`Installed::for_host`] plus the blocks of the plugins `host` has installed and on
+    /// (PLUG-03); a type from `OC_BLOCKS_DIR` wins over a plugin's.
+    pub fn for_host_with(
+        &self,
+        host: &crate::hosts::HostConfig,
+        plugins: &crate::plugins::Snapshot,
+    ) -> Vec<Value> {
+        let mut out = self.for_host(host);
+        for k in plugins.host_blocks.get(&host.id).into_iter().flatten() {
+            let Some(pb) = plugins.blocks.get(k) else {
+                continue;
+            };
+            let m = &pb.manifest;
+            if out.iter().any(|d: &Value| d["type"] == m.ty.as_str()) {
+                continue;
+            }
+            let mut d = m.describe();
+            d["entry"] = json!(self.entry_url(m));
+            d["frame"] = json!(self.frame_url(&host.id, &m.ty));
+            d["integrity"] = json!(m.integrity);
+            d["preview"] = json!(
+                m.preview
+                    .as_ref()
+                    .and_then(|p| self.base(m).map(|b| format!("{b}/{p}")))
+            );
+            d["permissions"] = json!({"network": pb.network,
+                "members": if pb.members { "read" } else { "none" }});
+            d["plugin"] = json!(pb.plugin);
             out.push(d);
         }
         out
@@ -523,17 +557,39 @@ pub async fn frame(
     };
     let inst = &state.blocks;
     let specs = HostBlocks::of(&host);
-    let Some(m) = inst
+    let snap = state.plugins.snapshot();
+    let (m, migrations_sri, network, members) = match inst
         .registry
         .get(&ty)
         .filter(|m| specs.allows(&m.ty, &m.version))
-    else {
-        return not_found();
+    {
+        Some(m) => {
+            let (network, members) = specs.effective(m);
+            let sri = inst.files.get(&m.ty).and_then(|f| f.migrations_sri.clone());
+            (m.clone(), sri, network, members)
+        }
+        // PLUG-03: a block of a plugin this host has installed and on.
+        None => {
+            let Some(pb) = snap
+                .host_blocks
+                .get(&host.id)
+                .and_then(|v| v.iter().find(|(t, _)| *t == ty))
+                .and_then(|k| snap.blocks.get(k))
+            else {
+                return not_found();
+            };
+            (
+                pb.manifest.clone(),
+                pb.files.migrations_sri.clone(),
+                pb.network.clone(),
+                pb.members,
+            )
+        }
     };
+    let m = m.as_ref();
     let Some(base) = inst.base(m) else {
         return not_found();
     };
-    let (network, members) = specs.effective(m);
     let parent = inst.editor_origin.clone().unwrap_or_else(|| "*".into());
     let cfg = json!({"type": m.ty, "version": m.version.to_string(), "parent": parent,
         "network": network, "members": members});
@@ -544,12 +600,7 @@ pub async fn frame(
         escape_attr(&format!("{base}/{}", m.entry)),
         escape_attr(&m.integrity)
     );
-    if let (Migrations::Script(p), Some(sri)) = (
-        &m.migrations,
-        inst.files
-            .get(&m.ty)
-            .and_then(|f| f.migrations_sri.as_ref()),
-    ) {
+    if let (Migrations::Script(p), Some(sri)) = (&m.migrations, migrations_sri.as_ref()) {
         scripts.push_str(&format!(
             "<script src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\"></script>",
             escape_attr(&format!("{base}/{p}")),
@@ -604,15 +655,27 @@ pub async fn file(
         return not_found();
     }
     let inst = &state.blocks;
-    let Some(m) = inst
+    let from_dir = inst
         .registry
         .get(&ty)
         .filter(|m| m.version.to_string() == version)
-    else {
-        return not_found();
-    };
-    let Some(bytes) = inst.files.get(&m.ty).and_then(|f| f.by_path.get(&path)) else {
-        return not_found();
+        .and_then(|m| inst.files.get(&m.ty))
+        .and_then(|f| f.by_path.get(&path))
+        .cloned();
+    // PLUG-03: or a file of a plugin's block, by type and version.
+    let bytes = match from_dir {
+        Some(b) => b,
+        None => {
+            let snap = state.plugins.snapshot();
+            match snap
+                .blocks
+                .get(&(ty.clone(), version.clone()))
+                .and_then(|pb| pb.files.by_path.get(&path))
+            {
+                Some(b) => b.clone(),
+                None => return not_found(),
+            }
+        }
     };
     let ctype = if path.ends_with(".png") {
         "image/png"

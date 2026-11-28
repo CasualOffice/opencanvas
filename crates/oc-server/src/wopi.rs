@@ -240,6 +240,7 @@ impl FileInfo {
             offline: false,
             offline_reason: None,
             automate: false,
+            plugins: None,
         }
     }
 

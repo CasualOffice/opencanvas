@@ -21,6 +21,7 @@ pub mod idempotency;
 pub mod limits;
 pub mod links;
 pub mod ops;
+pub mod plugins;
 pub mod problem;
 pub mod search;
 
@@ -126,6 +127,42 @@ pub fn table() -> Table {
             M::POST,
             p!("/automations/{ruleId}/enable"),
             automation::api_enable,
+        )
+        .op(M::GET, "/api/v1/plugins", plugins::overview)
+        .op(M::GET, "/api/v1/plugins/catalog", plugins::catalog)
+        .op(
+            M::GET,
+            "/api/v1/plugins/catalog/{registry}/{pluginId}",
+            plugins::details,
+        )
+        .op(M::POST, "/api/v1/plugins/install", plugins::install)
+        .op(M::POST, "/api/v1/plugins/upload", plugins::upload)
+        .op(M::POST, "/api/v1/plugins/refresh", plugins::refresh)
+        .op(M::GET, "/api/v1/plugins/policy", plugins::get_policy)
+        .op(M::PUT, "/api/v1/plugins/policy", plugins::put_policy)
+        .op(M::GET, "/api/v1/plugins/requests", plugins::requests)
+        .op(M::POST, "/api/v1/plugins/requests", plugins::add_request)
+        .op(
+            M::POST,
+            "/api/v1/plugins/requests/{requestId}/decline",
+            plugins::decline,
+        )
+        .op(
+            M::POST,
+            "/api/v1/plugins/requests/{requestId}/close",
+            plugins::close,
+        )
+        .op(M::PATCH, "/api/v1/plugins/{pluginId}", plugins::patch)
+        .op(M::DELETE, "/api/v1/plugins/{pluginId}", plugins::remove)
+        .op(
+            M::POST,
+            "/api/v1/plugins/{pluginId}/update",
+            plugins::update,
+        )
+        .op(
+            M::POST,
+            "/api/v1/plugins/{pluginId}/rollback",
+            plugins::rollback,
         )
         .op(M::GET, p!("/backlinks"), links::backlinks)
         .op(

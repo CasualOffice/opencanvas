@@ -393,6 +393,7 @@ impl Principal {
                 offline: false,
                 offline_reason: None,
                 automate: false,
+                plugins: None,
             },
             callback_token: self.callback_token.clone(),
             members: vec![],

@@ -596,7 +596,9 @@ pub async fn session_info(
         "maxDocBytes": state.cfg.rooms.max_doc_bytes,
         // BSDK-01: the SDK block packages this host enables (type, version, schemas, bundle URL
         // on the block origin and its integrity); empty when none.
-        "blocks": state.blocks.for_host(&host),
+        "blocks": state.blocks.for_host_with(&host, &state.plugins.snapshot()),
+        // PLUG-05 (ADR-083): whether the marketplace shows, and whether this person manages it.
+        "plugins": state.plugins.session_json(&host, grant.perms.plugins_admin()),
         "isNew": is_new,
         "wsUrl": ws_url(&state, &headers),
         "exp": exp,

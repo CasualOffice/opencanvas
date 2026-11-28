@@ -77,6 +77,8 @@ const SearchAll = lazy(() => import("./search/SearchAll").then((m) => ({ default
 const LinksRoot = lazy(() => import("./links/root"));
 // GRAPH-02/03 (ADR-082): the local and full knowledge graph; a chunk of its own (GRAPH-A4).
 const GraphRoot = lazy(() => import("./graph/root"));
+// PLUG-05 (ADR-083): the plugin marketplace and manager, a lazy chunk (PLUG-A5).
+const PluginsRoot = lazy(() => import("./plugins/root"));
 // LIVE-06: `<open-canvas view="block">`, the compact embed of one live file.
 const BlockEmbed = lazy(() => import("./live/embed"));
 // WEB-08 budget: the workspace's modals and the database "Automate" menu (fetched after first
@@ -307,6 +309,8 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
   const [side, setSide] = useState<"comments" | "history" | "automations" | "links" | "graph" | null>(null);
   // GRAPH-02: the full graph, over the editor (from the local panel or Action_OpenGraph).
   const [graphFull, setGraphFull] = useState(false);
+  // PLUG-05: the marketplace over the editor (More > Plugins, or the host's Action_OpenPlugins).
+  const [pluginsOpen, setPluginsOpen] = useState<null | "browse" | "installed" | "requests" | "policy">(null);
   // VH-01d: bumped on every save and restore so an open history panel refreshes its list;
   // `nameReq` opens the naming popover from the menu; `previewing` hides the live canvas.
   const [historyTick, setHistoryTick] = useState(0);
@@ -711,6 +715,11 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
       // GRAPH-02 (docs/38 §3.2): the host's navigation opens the full graph; with links off it
       // says why (6b).
       onHost("Action_OpenGraph", () => setGraphFull(true)),
+      // PLUG-05: the host's settings open the marketplace (optionally on Installed, Requests or Policy).
+      onHost("Action_OpenPlugins", (v) => {
+        const at = String(v.view ?? "browse");
+        setPluginsOpen(at === "installed" || at === "requests" || at === "policy" ? at : "browse");
+      }),
       // FTY-03 (docs/05 §4): with `[host.editor] chrome = "host"` the host's header opens the panels.
       onHost("Action_OpenPanel", (v) => {
         const p = String(v.panel ?? "");
@@ -1463,6 +1472,7 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
               onLinkedFrom={linksOn ? () => setSide((s) => (s === "links" ? null : "links")) : undefined}
               onGraph={linksOn ? () => setSide((s) => (s === "graph" ? null : "graph")) : undefined}
               graphOpen={side === "graph"}
+              onPlugins={session.plugins?.enabled ? () => setPluginsOpen("browse") : undefined}
               onAutomations={autoOn ? () => (side === "automations" ? closeSide() : setSide("automations")) : undefined}
               automationsHere={ruleCount}
               offline={
@@ -1588,6 +1598,11 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
                     onLinkedFrom={() => setSide("links")}
                     toast={(m) => toast(m, {})}
                   />
+                </Suspense>
+              ) : null}
+              {pluginsOpen && session.plugins?.enabled ? (
+                <Suspense fallback={null}>
+                  <PluginsRoot ticket={session.ticket} hostName={hostName} compact={compact} initial={pluginsOpen} onClose={() => setPluginsOpen(null)} />
                 </Suspense>
               ) : null}
               {graphFull ? (

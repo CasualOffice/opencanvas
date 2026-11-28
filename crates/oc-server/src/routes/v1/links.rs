@@ -127,7 +127,7 @@ pub async fn backlinks(
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response())
 }
 
-fn host_key_only(p: &Principal) -> Result<(), Problem> {
+pub(crate) fn host_key_only(p: &Principal) -> Result<(), Problem> {
     if p.via != Via::HostKey {
         return Err(Problem::new(
             StatusCode::FORBIDDEN,

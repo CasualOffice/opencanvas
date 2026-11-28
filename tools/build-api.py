@@ -367,6 +367,7 @@ RESOURCES = [
     ("files", "files", "Export and import", "Export a canvas, import Markdown, HTML or CSV into it, and convert files without a canvas."),
     ("automation", "automation", "Automation", "Rules stored in a canvas and run by the server on behalf of their owner: list, save, switch on or off, test and read the run history."),
     ("search", "search", "Search", "Search across the canvases a person can open, through the host's own index, and extract a canvas's search text."),
+    ("plugins", "plugins", "Plugins", "The organisation's plugins: browse the registries, install with consent, updates, roll back, policy and requests (ADR-083)."),
     ("links", "links", "Links", "The canvases that link to a canvas, as a person may see them, and the host's maintenance of the link index."),
     ("events", "streams", "Events and sync", "Stream a file's change events, and get a ticket to sync the CRDT document directly."),
     ("admin", "admin", "Admin", "Host operations: save now, change a user's role live, close the session, drop cached members."),

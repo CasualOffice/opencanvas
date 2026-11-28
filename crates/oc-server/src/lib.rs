@@ -29,6 +29,7 @@ pub mod notify;
 pub mod offline;
 pub mod pdf;
 pub mod people;
+pub mod plugins;
 pub mod proof;
 pub mod ratelimit;
 pub mod redis_store;
@@ -99,6 +100,9 @@ pub struct AppState {
     pub graph_cache: graph::Cache,
     /// LINK-05: what "Link" on an unlinked mention changed, for its Undo (memory only, 10 min).
     pub mention_undo: routes::v1::links::MentionUndo,
+    /// PLUG-03 (ADR-083): the plugin store (indexes, installs, plugin blocks); off without
+    /// `OC_PLUGINS_CONFIG`.
+    pub plugins: Arc<plugins::Plugins>,
 }
 
 #[derive(Clone, Copy)]
@@ -156,6 +160,15 @@ impl AppState {
         let blocks = Arc::new(installed);
         oc_model::ext::install(&blocks.registry);
         blocks::warn_missing(&blocks, &hosts);
+        // PLUG-03: the plugin store needs a database; installed plugins are checked again now.
+        if cfg.plugins.is_some() && store.is_redis_only() {
+            anyhow::bail!(
+                "OC_PLUGINS_CONFIG: the plugin store needs a database (SQLite, MySQL or MariaDB), not Redis-only storage"
+            );
+        }
+        let plugins = Arc::new(plugins::Plugins::new(cfg.plugins.clone()));
+        plugins.reload(&store).await?;
+        plugins.spawn(store.clone());
         let metrics = Arc::new(Metrics::default());
         if cfg.wopi_proof.is_none() && hosts.iter().any(|h| h.accepts_wopi()) {
             anyhow::bail!(
@@ -280,6 +293,7 @@ impl AppState {
             links: Default::default(),
             graph_cache: Default::default(),
             mention_undo: Default::default(),
+            plugins,
         });
         if let Some(rt) = &ai {
             // The agent edits through the same tool layer as MCP (docs/24 §5). Weak, so the

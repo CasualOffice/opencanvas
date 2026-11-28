@@ -94,6 +94,12 @@ export default function TopMenus({ kind, anchor, close, bar, shown }: { kind: "s
                 Graph
               </button>
             ) : null}
+            {bar.onPlugins ? (
+              <button className="mi" onClick={() => (close(), bar.onPlugins!())}>
+                <Ic name="puzzle" />
+                Plugins
+              </button>
+            ) : null}
             {bar.onAutomations ? (
               <button className="mi" onClick={() => (close(), bar.onAutomations!())}>
                 <Ic name="zap" />

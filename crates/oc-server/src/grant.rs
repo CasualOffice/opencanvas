@@ -96,6 +96,17 @@ pub struct Perms {
     /// on a host with `[host.automation]`). Default false.
     #[serde(default)]
     pub automate: bool,
+    /// PLUG-06 (ADR-083): `"admin"` marks the person as a plugin admin of the host: installs,
+    /// updates, policy and requests. Anything else (or absent): a person, who may request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugins: Option<String>,
+}
+
+impl Perms {
+    /// `perms.plugins == "admin"`.
+    pub fn plugins_admin(&self) -> bool {
+        self.plugins.as_deref() == Some("admin")
+    }
 }
 
 /// A launch token's `live: [{fileId, role}]` entry (LIVE-01): a live file this person may

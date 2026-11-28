@@ -84,6 +84,8 @@ export interface TopBarProps {
   /** GRAPH-02 (1b): the local graph in the side panel; absent without links. */
   onGraph?: () => void;
   graphOpen?: boolean;
+  /** PLUG-05: the plugin marketplace and manager; absent without plugins for this host. */
+  onPlugins?: () => void;
   /** AUTO-06: "Automations" with the number of rules; absent without `[host.automation]`. */
   onAutomations?: () => void;
   /** AUTO-06 frame 5d: a host without automation shows a quiet line when the canvas has rules. */

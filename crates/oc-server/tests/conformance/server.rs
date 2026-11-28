@@ -97,6 +97,7 @@ pub async fn start() -> Conformance {
         rooms: room_cfg(),
         ai: None,
         import_off: false,
+        plugins: None,
         unfurl: Default::default(),
         wopi_proof: Some(crate::common::test_proof_keys()),
         blocks: Default::default(),

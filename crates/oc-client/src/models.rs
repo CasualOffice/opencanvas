@@ -227,6 +227,173 @@ pub struct LinkIndexResult {
     pub indexed: Vec<Value>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PluginCatalog {
+    pub admin: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<String>,
+    pub items: Vec<PluginItem>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PluginInstalled {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registry: Option<String>,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub update: Value,
+    pub version: String,
+    /// Members the document does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PluginItem {
+    pub action: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permissions: Option<PluginPermissions>,
+    pub registry: String,
+    #[serde(
+        rename = "registryTitle",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub registry_title: Option<String>,
+    pub standing: PluginStanding,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified: Option<bool>,
+    pub version: String,
+    /// Members the document does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PluginOverview {
+    pub admin: bool,
+    #[serde(rename = "checkedAt", default, skip_serializing_if = "Option::is_none")]
+    pub checked_at: Option<i64>,
+    pub indexes: Vec<Map<String, Value>>,
+    pub installed: Vec<PluginInstalled>,
+    #[serde(
+        rename = "openRequests",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub open_requests: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operator: Option<Map<String, Value>>,
+    pub policy: PluginPolicy,
+    /// Members the document does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// What a plugin may do (docs/38 §4.4); also `view.rows` and `files.input` (booleans)
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PluginPermissions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canvas: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connections: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<bool>,
+    /// Members the document does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// A host's plugin policy (docs/38 §4.4)
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PluginPolicy {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed: Option<Vec<String>>,
+    #[serde(
+        rename = "autoUpdate",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub auto_update: Option<bool>,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub ceilings: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<bool>,
+    #[serde(
+        rename = "sourcesOff",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sources_off: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PluginRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+    #[serde(rename = "createdAt", default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<i64>,
+    pub id: String,
+    #[serde(rename = "pluginId")]
+    pub plugin_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registry: Option<String>,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<Map<String, Value>>,
+    /// Members the document does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// What changed
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PluginResult {
+    /// Members the document does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Whether the plugin may be installed here; `blocked` says why and who can change it
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PluginStanding {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    pub needs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<String>,
+}
+
 /// RFC 9457 problem details
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Problem {
@@ -824,6 +991,198 @@ pub const OPERATIONS: &[Operation] = &[
         path_params: &[],
         query: &[],
         body: BodyKind::None,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "getPlugins",
+        method: "GET",
+        path: "/api/v1/plugins",
+        scope: None,
+        path_params: &[],
+        query: &[],
+        body: BodyKind::None,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "listPluginCatalog",
+        method: "GET",
+        path: "/api/v1/plugins/catalog",
+        scope: None,
+        path_params: &[],
+        query: &["q"],
+        body: BodyKind::None,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "getPluginDetails",
+        method: "GET",
+        path: "/api/v1/plugins/catalog/{registry}/{pluginId}",
+        scope: None,
+        path_params: &["registry", "pluginId"],
+        query: &[],
+        body: BodyKind::None,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "installPlugin",
+        method: "POST",
+        path: "/api/v1/plugins/install",
+        scope: None,
+        path_params: &[],
+        query: &[],
+        body: BodyKind::Json,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "getPluginPolicy",
+        method: "GET",
+        path: "/api/v1/plugins/policy",
+        scope: None,
+        path_params: &[],
+        query: &[],
+        body: BodyKind::None,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "putPluginPolicy",
+        method: "PUT",
+        path: "/api/v1/plugins/policy",
+        scope: None,
+        path_params: &[],
+        query: &[],
+        body: BodyKind::Json,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "refreshPlugins",
+        method: "POST",
+        path: "/api/v1/plugins/refresh",
+        scope: None,
+        path_params: &[],
+        query: &[],
+        body: BodyKind::None,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "listPluginRequests",
+        method: "GET",
+        path: "/api/v1/plugins/requests",
+        scope: None,
+        path_params: &[],
+        query: &[],
+        body: BodyKind::None,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "requestPlugin",
+        method: "POST",
+        path: "/api/v1/plugins/requests",
+        scope: None,
+        path_params: &[],
+        query: &[],
+        body: BodyKind::Json,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "closePluginRequest",
+        method: "POST",
+        path: "/api/v1/plugins/requests/{requestId}/close",
+        scope: None,
+        path_params: &["requestId"],
+        query: &[],
+        body: BodyKind::None,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "declinePluginRequest",
+        method: "POST",
+        path: "/api/v1/plugins/requests/{requestId}/decline",
+        scope: None,
+        path_params: &["requestId"],
+        query: &[],
+        body: BodyKind::Json,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "uploadPlugin",
+        method: "POST",
+        path: "/api/v1/plugins/upload",
+        scope: None,
+        path_params: &[],
+        query: &[],
+        body: BodyKind::Binary,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "removePlugin",
+        method: "DELETE",
+        path: "/api/v1/plugins/{pluginId}",
+        scope: None,
+        path_params: &["pluginId"],
+        query: &[],
+        body: BodyKind::None,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "patchPlugin",
+        method: "PATCH",
+        path: "/api/v1/plugins/{pluginId}",
+        scope: None,
+        path_params: &["pluginId"],
+        query: &[],
+        body: BodyKind::Json,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "rollbackPlugin",
+        method: "POST",
+        path: "/api/v1/plugins/{pluginId}/rollback",
+        scope: None,
+        path_params: &["pluginId"],
+        query: &[],
+        body: BodyKind::None,
+        response: ResponseKind::Json,
+        paged: None,
+        idempotent: false,
+    },
+    Operation {
+        id: "updatePlugin",
+        method: "POST",
+        path: "/api/v1/plugins/{pluginId}/update",
+        scope: None,
+        path_params: &["pluginId"],
+        query: &[],
+        body: BodyKind::Json,
         response: ResponseKind::Json,
         paged: None,
         idempotent: false,

@@ -20,9 +20,12 @@ use crate::grant::{Grant, Role};
 
 mod automation;
 mod links;
+mod plugins;
 mod webhooks;
+
 pub use automation::{RunRow, ScheduleRow};
 pub use links::LinkRow;
+pub use plugins::{InstallRow, RequestRow};
 pub use webhooks::{WebhookRow, WebhookState};
 
 /// RLB-03: how far a restore raises the offline generations above the highest in the backup.
