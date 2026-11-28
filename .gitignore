@@ -2,6 +2,7 @@
 /data
 node_modules
 dist
+dist-demo
 *.db
 *.db-wal
 *.db-shm

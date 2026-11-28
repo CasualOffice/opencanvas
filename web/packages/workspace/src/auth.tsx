@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Archive, Check, ChevronRight, Fingerprint, KeyRound, LogIn, UserPlus } from "lucide-react";
 import { addPasskey, deviceName, passkeysSupported, signInWithPasskey } from "./passkey";
 import { api, ApiError } from "./api";
-import { go } from "./router";
+import { go, link } from "./router";
 import { Brand } from "./ui";
 
 function Field({ id, label, hint, ...p }: { id: string; label: string; hint?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
@@ -350,7 +350,7 @@ export function InviteSignup({ token, onDone }: { token: string; onDone: (next: 
         {info && <button className={`btn ${passkeysSupported() ? "sec" : "pri"} lg full`}>Create account</button>}
         <div className="auth-ft">
           Already have an account?{" "}
-          <a href="/ws/signin" className="lnk">
+          <a href={link("/signin")} className="lnk">
             Sign in
           </a>
         </div>
