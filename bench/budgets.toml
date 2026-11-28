@@ -34,6 +34,8 @@ forbid = [
   "packages/editor/src/links/",
   # GRAPH-A4: the knowledge graph (and its layout worker) loads when it opens.
   "packages/editor/src/graph/",
+  # PLUG-A5: the plugin marketplace and manager load when they open.
+  "packages/editor/src/plugins/",
 ]
 
 
