@@ -27,8 +27,10 @@ generates:
 - search-index.json for the site search.
 
 The published tree is site/ plus web/packages/editor/dist at app/: the real editor, which
-opens its demo canvas at app/#demo with no server. The copy is made at publish time, not
-committed. Build the editor with OC_EDITOR_BASE=./ (relative paths) for GitHub Pages.
+opens its demo canvas at app/#demo with no server, and web/packages/workspace/dist-demo at
+workspace-demo/: the Workspace answering its API in the browser and opening files in that editor
+(WS-DEMO). The copies are made at publish time, not committed. Build the editor with
+OC_EDITOR_BASE=./ (relative paths) for GitHub Pages, and the Workspace with `pnpm build:demo`.
 Standard library, except Pillow for --screens.
 """
 
@@ -50,6 +52,7 @@ SITE = sitelib.SITE
 SRC = sitelib.SRC
 TRACKER = ROOT / "docs/10-EXECUTION-TRACKER.md"
 EDITOR_DIST = ROOT / "web/packages/editor/dist"
+WS_DEMO_DIST = ROOT / "web/packages/workspace/dist-demo"
 
 
 def _load(name: str):
@@ -550,7 +553,7 @@ def seo(pages: dict[str, str]) -> dict[str, bytes]:
     updated = max(sitelib.MODIFIED[rel] for rel in listed)
     version, released = sitelib.version(), sitelib.released()
     sitemap = f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n'
-    robots = f"User-agent: *\nAllow: /\nDisallow: /app/\n\nSitemap: {base}sitemap.xml\n"
+    robots = f"User-agent: *\nAllow: /\nDisallow: /app/\nDisallow: /workspace-demo/\n\nSitemap: {base}sitemap.xml\n"
 
     def line(rel: str) -> str:
         return f"- [{sitelib.page_title(pages[rel], rel)}]({base}{'' if rel == 'index.html' else rel}): {_desc(pages[rel])}"
@@ -625,8 +628,9 @@ def seo(pages: dict[str, str]) -> dict[str, bytes]:
 # ---- The published tree -----------------------------------------------------------------
 
 def publish(out: pathlib.Path) -> None:
-    """Assemble the published tree in `out` (emptied first): site/ without _src/, and the
-    built editor in out/app/ (without source maps or the build manifest)."""
+    """Assemble the published tree in `out` (emptied first): site/ without _src/, the built
+    editor in out/app/ and the Workspace demo in out/workspace-demo/ (without source maps or
+    build manifests)."""
     if out.exists():
         if not out.is_dir() or (any(out.iterdir()) and not (out / ".opencanvas-published").exists()):
             raise SystemExit(f"build-site: {out} exists and is not a tree this tool published; refusing to empty it")
@@ -642,6 +646,15 @@ def publish(out: pathlib.Path) -> None:
     if 'src="./assets/' not in index:
         raise SystemExit("build-site: the editor was not built with OC_EDITOR_BASE=./ (relative paths)")
     shutil.copytree(EDITOR_DIST, app, ignore=lambda d, names: [n for n in names if n.endswith(".map") or n == ".vite"])
+    wsd = out / "workspace-demo"
+    if wsd.exists():
+        raise SystemExit("build-site: site/workspace-demo/ exists; the Workspace demo is published there")
+    if not (WS_DEMO_DIST / "index.html").exists():
+        raise SystemExit("build-site: web/packages/workspace/dist-demo is not built; run "
+                         "pnpm --filter @opencanvas/workspace build:demo in web/")
+    if 'src="./assets/' not in (WS_DEMO_DIST / "index.html").read_text(encoding="utf8"):
+        raise SystemExit("build-site: the Workspace demo was not built with `build:demo` (relative paths)")
+    shutil.copytree(WS_DEMO_DIST, wsd, ignore=lambda d, names: [n for n in names if n.endswith(".map") or n == ".vite"])
     (out / ".nojekyll").write_bytes(b"")
     (out / ".opencanvas-published").write_bytes(b"")
     print(f"build-site: published {sum(1 for p in out.rglob('*') if p.is_file())} files to {out}")

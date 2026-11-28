@@ -7,6 +7,24 @@ each change are in the integration log of [the tracker](docs/10-EXECUTION-TRACKE
 
 ## [Unreleased]
 
+### OpenCanvas Workspace
+
+- **Try the Workspace in your browser.** The website has a live Workspace demo at
+  `/workspace-demo/` ("Try the Workspace" on the home page, the Workspace page, the header and the
+  footer): Acme's General and Welcome workspaces with a document, a spreadsheet, a whiteboard and a
+  database, members, teams, Trash and history. New files of all four types, sharing with a public
+  link, search, members and settings all work, with nothing saved and no server: the Workspace's
+  API is answered in the browser (`pnpm --filter @opencanvas/workspace build:demo`) and files open
+  in the editor's demo in app mode. A banner says so and gives the `docker run` line (WS-25).
+- Accessibility fixes in the Workspace found by the demo's axe check: secondary text contrast, the
+  sidebar's workspace list roles, the expand button's target size, and the default accent no
+  longer overriding the dark theme's.
+
+### Editor
+
+- The editor's `#demo` takes `app=` (a typed sample file in app mode), `new=1` (an empty file of
+  that type), `chrome=host` (no top bar, as `[host.editor] chrome = "host"`) and `name=`.
+
 ## [0.4.4] - 2026-11-28
 
 OpenCanvas Workspace by CasualOffice ships as an image (`ghcr.io/casualoffice/opencanvas-workspace`);

@@ -30,10 +30,11 @@ ROOT = REPO / "target/site-published"
 OLD_PREFIX = "/opencanvas"
 # The site's pages narrow this with their own meta policy. The editor needs inline
 # styles (React style attributes), blob: and data: images, and wss: is never used in
-# the demo. GitHub Pages sends no CSP header at all.
+# the demo. The Workspace demo (workspace-demo/) frames the editor at app/, so frames are
+# 'self' (WS-DEMO). GitHub Pages sends no CSP header at all.
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-       "font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src https://www.youtube-nocookie.com; "
-       "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+       "font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' https://www.youtube-nocookie.com; "
+       "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 
 
 def publish() -> None:

@@ -59,6 +59,8 @@ NAME = "OpenCanvas"
 BRAND = "OpenCanvas by CasualOffice"
 LICENCE = "Apache-2.0"
 DEMO = "app/#demo"
+# WS-DEMO: the Workspace in the browser (web/packages/workspace `build:demo`, published at workspace-demo/).
+WS_DEMO = "workspace-demo/"
 ORG = "https://github.com/CasualOffice"
 ORG_ID = BASE_URL + "#organization"
 SITE_ID = BASE_URL + "#website"
@@ -274,10 +276,11 @@ def header(root: str, current: str) -> str:
       <button type="button" class="search-open" aria-label="Search the site" aria-keyshortcuts="/">{icon("search", 16)}<span class="search-open__label">Search</span><span class="kbd" aria-hidden="true">/</span></button>
       <button type="button" class="icon-btn theme-toggle" aria-label="Use the dark theme">{icon("moon", 18, cls="when-light")}{icon("sun", 18, cls="when-dark")}</button>
       <a class="header-gh" href="{REPO}">GitHub</a>
+      <a class="btn btn-secondary btn-sm header-cta header-cta--ws" href="{root}{WS_DEMO}">Try the Workspace</a>
       <a class="btn btn-strong btn-sm header-cta" href="{root}{DEMO}">Try the demo</a>
       <details class="menu">
         <summary aria-label="Menu">{icon("menu", cls="when-closed")}{icon("x", cls="when-open")}</summary>
-        <nav class="menu-panel" aria-label="Main (mobile)">{nav}{gh}<a class="menu-cta" href="{root}{DEMO}">Try the demo{icon("arrow-right", 16)}</a></nav>
+        <nav class="menu-panel" aria-label="Main (mobile)">{nav}{gh}<a href="{root}{WS_DEMO}">Try the Workspace</a><a class="menu-cta" href="{root}{DEMO}">Try the demo{icon("arrow-right", 16)}</a></nav>
       </details>
     </div>
   </div>
@@ -296,7 +299,7 @@ def footer(root: str) -> str:
       <p><strong>{BRAND}.</strong> The open-source collaborative workspace engine you embed, under <span class="nowrap">{LICENCE}</span>. Part of <a href="https://github.com/CasualOffice">CasualOffice</a>.</p>
       <p class="foot-legal">Your application keeps the users, the permissions and the file. OpenCanvas does the editing.</p>
     </div>
-    {col("Product", [("Overview", "index.html#product"), ("OpenCanvas Workspace", "workspace.html"), ("Try the demo", DEMO), ("Collaborative editor", "solutions/collaborative-editor.html"), ("Meeting notes", "solutions/meeting-notes.html"), ("Project management", "solutions/project-management.html"), ("Roadmap", "roadmap.html"), ("Changelog", "changelog.html")])}
+    {col("Product", [("Overview", "index.html#product"), ("OpenCanvas Workspace", "workspace.html"), ("Try the demo", DEMO), ("Try the Workspace", WS_DEMO), ("Collaborative editor", "solutions/collaborative-editor.html"), ("Meeting notes", "solutions/meeting-notes.html"), ("Project management", "solutions/project-management.html"), ("Roadmap", "roadmap.html"), ("Changelog", "changelog.html")])}
     {col("Compare", [(f"{n} alternative", f"alternatives/{n.lower()}.html") for n in COMPARED])}
     {col("Documentation", [("Getting started", "docs/getting-started.html"), ("Workspace guide", "docs/workspace.html"), ("Integration guide", "docs/integration.html"), ("API reference", "api/index.html"), ("WOPI mode", "docs/wopi.html"), ("Jitsi Meet", "docs/jitsi.html"), ("Element / Matrix", "docs/matrix.html"), ("Mattermost", "docs/mattermost.html"), ("Nextcloud", "docs/nextcloud.html"), ("Operations", "docs/operations.html")])}
     {col("Trust", [("Security and limits", "docs/security.html"), ("Architecture", "docs/architecture.html"), ("Protocol", "docs/protocol.html"), ("FAQ", "docs/faq.html"), ("Facts", "docs/facts.html")])}

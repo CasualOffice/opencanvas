@@ -9,9 +9,10 @@
     <div class="terminal__bar"><span class="window__dots" aria-hidden="true"><i></i><i></i><i></i></span>Run it</div>
 <pre><code>docker run -p 8080:8080 -v opencanvas:/data ghcr.io/casualoffice/opencanvas-workspace</code></pre>
   </div>
-  <p class="hero-note">Then open <code>http://localhost:8080</code> and create the first admin. From another machine, enter the one-time setup code printed in the container log. Free and open source under Apache-2.0; linux/amd64 and linux/arm64.</p>
+  <p class="hero-note">Or try it first: the Workspace runs in your browser as a demo, on sample files, with nothing saved. Then open <code>http://localhost:8080</code> and create the first admin. From another machine, enter the one-time setup code printed in the container log. Free and open source under Apache-2.0; linux/amd64 and linux/arm64.</p>
   <div class="cta-row">
-    <a class="btn btn-primary" href="{{root}}docs/workspace.html">Read the guide<span class="btn-icon">{{icon:arrow-right:16}}</span></a>
+    <a class="btn btn-primary" href="{{root}}workspace-demo/" data-testid="cta-workspace-demo">Try the Workspace<span class="btn-icon">{{icon:arrow-right:16}}</span></a>
+    <a class="btn btn-secondary" href="{{root}}docs/workspace.html">Read the guide</a>
     <a class="btn btn-secondary" href="#compose">Production with compose</a>
     <a class="btn btn-secondary" href="#limits">Current limits</a>
   </div>
@@ -128,6 +129,7 @@ docker compose -f deploy/workspace/compose.yml \
       <p class="lede">One command, one port, one volume. The guide covers setup, invites, passkeys, sharing, public links, backups, upgrades and configuration.</p>
       <div class="cta-row">
         <a class="btn btn-primary" href="{{root}}docs/workspace.html">Workspace guide<span class="btn-icon">{{icon:arrow-right:16}}</span></a>
+        <a class="btn btn-secondary" href="{{root}}workspace-demo/">Try the Workspace</a>
         <a class="btn btn-secondary" href="{{root}}app/#demo">Try the editor demo</a>
         <a class="btn btn-secondary" href="https://github.com/CasualOffice/opencanvas">GitHub</a>
       </div>

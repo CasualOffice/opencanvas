@@ -164,6 +164,8 @@ figure { margin: 0; }
   :root:not([data-theme="light"]) .when-light { display: none; }
 }
 @media (max-width: 75em) { .search-open { min-width: 0; } .search-open__label { display: none; } .header-gh { display: none; } }
+/* WS-DEMO: no room for both actions beside the full nav; the menu has it below 62em. */
+@media (max-width: 75em) and (min-width: 62.01em) { .header-cta--ws { display: none; } }
 @media (max-width: 62em) {
   .nav-links { display: none; }
   .menu { display: block; }
