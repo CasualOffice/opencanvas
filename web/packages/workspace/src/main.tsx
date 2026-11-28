@@ -190,8 +190,11 @@ function App() {
 function DemoBanner() {
   return (
     <div className="banner demo-banner" role="region" aria-label="Demo">
-      <span>
+      <span className="hide-s">
         <b>Demo: runs in your browser, nothing is saved.</b> Run your own with <code>docker run -p 8080:8080 -v opencanvas:/data ghcr.io/casualoffice/opencanvas-workspace</code>
+      </span>
+      <span className="show-s">
+        <b>Demo:</b> nothing is saved.
       </span>
       {import.meta.env.VITE_WS_DEMO === "1" && <a href="../workspace.html">About the Workspace</a>}
     </div>

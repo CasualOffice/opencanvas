@@ -437,3 +437,107 @@ test("WSUX-19: G then F goes to Favourites; S stars the focused card", async ({ 
   await page.keyboard.press("s");
   await expect(card.getByRole("button", { name: "Favourite" })).toHaveAttribute("aria-pressed", "true");
 });
+
+// Batch 4 (docs/43): dialogs, admin pages and wording against 3b, 5a, 8a and 9a.
+test("WSUX-21: the share dialog has a Share button, people in their own colours and a way to the inherited source", async ({ page }) => {
+  await page.goto(`${BASE}/workspace-demo/#/c/c_sprint`);
+  await page.locator(".file-page").getByRole("button", { name: "Share" }).click();
+  const d = page.getByRole("dialog", { name: /Share/ });
+  await expect(d.getByText("Priya Shah (you)")).toBeVisible();
+  const colours = await d.locator(".shr .av").evaluateAll((els) => new Set(els.map((e) => getComputedStyle(e).backgroundColor)).size);
+  expect(colours).toBeGreaterThan(1);
+  await expect(d.getByRole("link", { name: "Change in workspace" })).toBeVisible();
+  await d.getByLabel("Add people, teams or e-mails").fill("ravi");
+  await d.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(d.locator(".shr").filter({ hasText: "Ravi Menon" })).toBeVisible();
+});
+
+test("WSUX-22: the template dialog picks where to create, and templates show their type", async ({ page }) => {
+  await open(page);
+  await expect(page.locator(".sb").getByRole("treeitem", { name: "General" })).toBeVisible();
+  await page.keyboard.press("c");
+  const d = page.getByRole("dialog", { name: "New from a template" });
+  await expect(d.getByRole("button", { name: /Sprint 42 planning/ })).toContainText("Document");
+  await d.getByLabel("Where").selectOption({ label: "General › Design" });
+  await d.getByRole("button", { name: /Blank spreadsheet/ }).click();
+  await d.getByRole("button", { name: "Create" }).click();
+  await expect(page.locator(".file-page .cv-t .ph-title .cname")).toHaveText("Untitled spreadsheet");
+  await page.goto(`${BASE}/workspace-demo/#/f/f_design`);
+  await expect(page.locator(".cg .card").filter({ hasText: "Untitled spreadsheet" })).toBeVisible();
+});
+
+test("WSUX-23: settings pages have icons, in 9a's order", async ({ page }) => {
+  await page.goto(`${BASE}/workspace-demo/#/admin/settings`);
+  const nav = page.getByRole("navigation", { name: "Settings pages" }).getByRole("button");
+  await expect(nav).toHaveText(["General", "Branding", "Sign-in", "Sharing", "Storage", "E-mail", "Backups", "About"]);
+  expect(await nav.evaluateAll((b) => b.every((x) => !!x.querySelector("svg")))).toBe(true);
+});
+
+test("WSUX-24, WSUX-34: phone Trash and Members keep their actions on screen; Members follows 8a", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/workspace-demo/#/trash`);
+  await expect(page.getByRole("button", { name: "Restore" }).first()).toBeInViewport({ ratio: 1 });
+  await page.goto(`${BASE}/workspace-demo/#/admin/members`);
+  const row = page.getByRole("row", { name: /Asha Rao/ });
+  await expect(row.getByRole("button", { name: "Actions for Asha Rao" })).toBeInViewport({ ratio: 1 });
+  await row.getByRole("button", { name: "Actions for Asha Rao" }).click();
+  await expect(page.getByRole("menu", { name: "Asha Rao" }).getByRole("menuitem", { name: "Suspend" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await ctx.close();
+  // Desktop: your own role is text, search and the role filter narrow the list.
+  const p2 = await browser.newPage();
+  await p2.goto(`${BASE}/workspace-demo/#/admin/members`);
+  await expect(p2.getByRole("combobox", { name: "Role for Priya Shah" })).toHaveCount(0);
+  await p2.getByRole("searchbox", { name: "Search members" }).fill("lin");
+  await expect(p2.locator("tbody tr")).toHaveCount(1);
+  await p2.getByRole("searchbox", { name: "Search members" }).fill("");
+  await p2.getByLabel("Filter by role").selectOption("guest");
+  await expect(p2.locator("tbody tr")).toHaveCount(1);
+  await expect(p2.locator("tbody tr")).toContainText("Sam Ortiz");
+  await p2.close();
+});
+
+test("WSUX-24, WSUX-25: no page scrolls sideways at 320 px, and no table hides its actions", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 700 } });
+  const page = await ctx.newPage();
+  const bad: string[] = [];
+  for (const r of ["/", "/recent", "/favourites", "/trash", "/admin/members", "/admin/settings", "/inbox", "/me", "/w/w_general"]) {
+    await page.goto(`${BASE}/workspace-demo/#${r}`);
+    await page.waitForTimeout(300);
+    const over = await page.evaluate(() => {
+      const W = document.documentElement.clientWidth;
+      return [...document.querySelectorAll<HTMLElement>(".mn button, .mn select, .stg-n .nv")]
+        .filter((e) => e.getClientRects().length && !e.closest(".ph-cont"))
+        .filter((e) => e.getBoundingClientRect().right > W + 1)
+        .map((e) => (e.getAttribute("aria-label") || e.textContent || "").trim().slice(0, 30));
+    });
+    if (over.length) bad.push(`${r}: ${over.join(", ")}`);
+  }
+  expect(bad).toEqual([]);
+  await ctx.close();
+});
+
+test("WSUX-28..32: wording: invites, the members-create line, the demo banner, inbox, checklist", async ({ browser }) => {
+  const page = await browser.newPage();
+  await page.goto(`${BASE}/workspace-demo/#/admin/members`);
+  await page.getByRole("tab", { name: /Invites/ }).click();
+  await expect(page.locator("tbody tr").first()).toContainText("Member");
+  await expect(page.locator("tbody tr").first()).toContainText(/Expires (\d{1,2} \w{3}|\w{3} \d{1,2})/);
+  await page.goto(`${BASE}/workspace-demo/#/admin/settings`);
+  await expect(page.getByText("Off: only admins can.")).toHaveCount(0);
+  await page.goto(`${BASE}/workspace-demo/#/inbox`);
+  const joined = page.locator(".note-row").filter({ hasText: "joined Acme" });
+  await expect(joined).toBeVisible();
+  expect(await joined.evaluate((e) => e.tagName)).not.toBe("A");
+  await page.goto(`${BASE}/workspace-demo/#/`);
+  await expect(page.getByRole("region", { name: "Finish setting up" })).toContainText("Finish setting up Acme");
+  await expect(page.getByRole("button", { name: "Choose sign-in methods" })).toBeVisible();
+  await page.close();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ph = await ctx.newPage();
+  await ph.goto(`${BASE}/workspace-demo/#/`);
+  expect((await ph.getByRole("region", { name: "Demo" }).boundingBox())!.height).toBeLessThan(52);
+  await ctx.close();
+});

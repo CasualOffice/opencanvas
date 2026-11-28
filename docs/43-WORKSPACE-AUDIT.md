@@ -1,7 +1,7 @@
 # 43 — Workspace UI and UX audit
 
 **Status:** Audit 2026-11-29, fixes in progress. Owner request: "the Workspace has a lot of UI and UX issues; fix them."
-Tracker rows WSUX-01..WSUX-33. The bar is the approved prototype
+Tracker rows WSUX-01..WSUX-34. The bar is the approved prototype
 ([docs/prototypes/workspace/workspace.html](prototypes/workspace/workspace.html), docs/40 §0: "UX first").
 
 **How this was checked.** The live demo https://canvas.casualoffice.org/workspace-demo/ in Chrome (1409 × 802, dark), and the
@@ -53,6 +53,7 @@ Files are under `web/packages/workspace/src/` unless they say otherwise. "Proto"
 | WSUX-30 | P3 | Demo banner on the phone | Open at 390 px | Four lines, 90 px, over every page | One short line with the link | main.tsx, app.css |
 | WSUX-31 | P3 | Inbox | An item with no file | Links to `#`, which in the demo goes Home | Not a link | pages.tsx |
 | WSUX-32 | P3 | Setup checklist | Home as an admin | "Finish setting up", "Choose sign-in rules" | "Finish setting up Acme", "Choose sign-in methods" (3a) | shell.tsx |
+| WSUX-34 | P2 | Members | Open Members and teams | Text buttons "Reset sign-in" and "Suspend" on each row; your own role a disabled menu; teams as plain text; no sign-in column, no search or role filter | A ⋯ menu per row, your role as text, team pills, a Sign-in pill, search and "All roles" (8a) | pages.tsx |
 | WSUX-33 | P3 | Favourites | Open it | "Starred files, in the order you starred them" over a list sorted by last edit | A hint that matches the order | shell.tsx |
 
 ## 2. Fix log
@@ -84,6 +85,14 @@ Each fix has a test that was seen failing first: Playwright in `e2e/specs/ws-dem
   the chevrons and ⋯ there are for the mouse. An open file marks its folder (`aria-current="location"`) and opens its
   workspace. G then H / R / F / T and S on a card work, and single-key shortcuts stay off while a dialog or menu is open
   (C used to open the template dialog from a menu's type-ahead). Favourites' hint matches its order.
+- **WSUX-21..25, 28..32, 34** (batch 4). Share dialog: a Share button that adds the one match or invites a typed
+  e-mail, and "Change in workspace" (or folder) on inherited rows. Template dialog: "Create in" picks any workspace or
+  folder, and every template shows its type. Settings: 9a's order with icons (General, Branding, Sign-in, Sharing,
+  Storage, E-mail, Backups, About). Members as 8a: search, role filter, team and sign-in pills, your role as text, a ⋯
+  menu per row (Reset sign-in, Suspend), count pills on the tabs. Trash keeps Restore on screen on phones (the purge
+  countdown moves under the name). No page scrolls sideways at 320 px: the bars and the settings page list wrap.
+  Wording: invites "Member", "Expires 5 Dec"; the members-create line; a one-line demo banner on phones; inbox items
+  about no file are not links; "Finish setting up Acme", "Choose sign-in methods". Tests: `WSUX-21` … `WSUX-28..32`.
 
 ## 3. For the owner
 

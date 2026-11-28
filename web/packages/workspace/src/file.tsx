@@ -212,6 +212,21 @@ export function ShareDialog({ file, onClose }: { file: Card; onClose: () => void
                   </option>
                 ))}
               </select>
+              {/* 5a: Share adds the one match, or invites a typed e-mail. */}
+              <button
+                className="btn pri"
+                disabled={!q.trim()}
+                onClick={() => {
+                  if (matches.length === 1 || (matches[0] && matches[0].name.toLowerCase() === q.trim().toLowerCase())) {
+                    const m = matches[0]!;
+                    setQ("");
+                    void grant(m.kind, m.id, role, m.name);
+                  } else if (!matches.length && q.includes("@")) void invite();
+                  else toast(matches.length ? "Pick one of the matches." : `Nobody matches “${q.trim()}”. Type a full e-mail to invite someone.`);
+                }}
+              >
+                Share
+              </button>
               {q.trim() && (
                 <div className="sugg pop" role="listbox">
                   {matches.map((m) => (
@@ -296,6 +311,17 @@ export function ShareDialog({ file, onClose }: { file: Card; onClose: () => void
                 </span>
               </span>
               <span className="hint">{ROLE_LABEL[x.grant.role] ?? x.grant.role}</span>
+              {/* 5a: inherited access changes where it comes from. */}
+              <a
+                className="btn gh-l"
+                href={link(x.fromKind === "folder" ? `/f/${x.fromId}` : `/w/${x.fromId}`)}
+                onClick={(e) => {
+                  onClose();
+                  onLink(e, x.fromKind === "folder" ? `/f/${x.fromId}` : `/w/${x.fromId}`);
+                }}
+              >
+                {x.fromKind === "folder" ? "Change in folder" : "Change in workspace"}
+              </a>
             </div>
           ))}
           <div className="cap" style={{ paddingLeft: 0, marginTop: ".5rem" }}>
