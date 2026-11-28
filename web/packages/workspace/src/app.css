@@ -13,7 +13,7 @@ a{color:inherit;text-decoration:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .nv{font:inherit}
 .nv-row{display:flex;align-items:center}
-.nv-row .tw-b{width:1.25rem;min-width:1.25rem;padding:0;justify-content:center;flex:none}
+.nv-row .tw-b{width:1.5rem;min-width:1.5rem;padding:0;justify-content:center;flex:none}
 .nv-row .tw-b:disabled{cursor:default;background:none}
 .nv-row>a.nv{flex:1;min-width:0}
 .wt-l{font-size:.625rem;font-weight:700}
@@ -56,6 +56,13 @@ a{color:inherit;text-decoration:none}
 .link-opts{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.25rem 0 0 2.75rem}
 .banner{background:var(--amber-bg);color:var(--amber-fg);padding:.5rem 1rem;font-size:.8125rem;display:flex;gap:.5rem;align-items:center}
 .banner .btn{color:inherit;margin-left:auto}
+
+/* WS-DEMO: the website's demo, a banner above the app. */
+.demo-wrap{display:flex;flex-direction:column;height:100dvh;min-height:0}
+.demo-wrap>.app{flex:1;height:auto;min-height:0}
+.demo-banner{flex:none;flex-wrap:wrap;row-gap:.125rem;line-height:1.4}
+.demo-banner code{overflow-wrap:anywhere;user-select:all}
+.demo-banner a{color:inherit;text-decoration:underline;margin-left:auto}
 
 /* The file page: header, then the editor edge to edge. */
 .file-page{display:flex;flex-direction:column;height:100%;min-height:0}

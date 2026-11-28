@@ -42,7 +42,7 @@ import type { ImportResult } from "./components/Dialogs";
 import { ShellCtx, Toasts } from "./components/overlay";
 import { TopBar, type SaveState } from "./components/TopBar";
 import { leaveGuard, offlineView, patchView, reconnectToken } from "./offline/status";
-import { showsGallery, temporaryWording, wordingOf } from "./lib/wording";
+import { demoLaunch, showsGallery, temporaryWording, wordingOf, type AppMode } from "./lib/wording";
 import { appRootOf, resolveApp, setAppRoot } from "./lib/appmode";
 import { profileStore } from "./editor/profile";
 import type { Template } from "./templates";
@@ -735,11 +735,14 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
   useEffect(() => {
     if (!editor || seeded.current) return;
     seeded.current = true;
-    if (demo && editor.isEmpty) {
+    // WS-DEMO: the Workspace demo's files (`app=`, `new=1`); a new one starts empty, of its type.
+    const dl = demoLaunch(window.location.hash);
+    if (demo && editor.isEmpty && !dl.blank) {
       void demo
-        .seed((json) => editor.commands.setContent(json))
+        .seed((json) => editor.commands.setContent(json), dl.app, dl.name)
         .then(() => {
           yUndoPluginKey.getState(editor.state)?.undoManager.clear();
+          if (dl.app) return appSetup(dl.app);
           const sim = new URLSearchParams(window.location.hash.slice(1)).get("sim");
           if (sim) window.setTimeout(() => demo.simulate(sim), 300);
           window.setTimeout(() => toast("Lin is typing in Decisions", { avatar: { name: "Lin Zhou", color: demo.users.lin.color } }), 2400);
@@ -754,12 +757,26 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
     // FTY-02 (docs/05 §2f): a new typed file gets its one root block, made by the first editor
     // to open it; the file then reopens as that block. Full-page app chrome is FTY-03..05.
     const app = resolveApp(window.location.hash, (session as { app?: string }).app, meta.app);
-    if (app) {
+    if (app) appSetup(app);
+    if (app && role === "edit" && editor.isEmpty && session.isNew) {
+      // The file records its type (manifest `type`), so it reopens the same way anywhere.
+      setMeta(doc, { app }, null);
+      if (app === "whiteboard") start("boardblank");
+      else if (app === "database") start("dbblank");
+      else
+        void import("./editor/blockdata")
+          .then((m) => m.loadSheet())
+          .then((m) => editor.commands.setContent({ type: "doc", content: [{ type: "spreadsheet", attrs: { sheetId: m.createSheetBlock(doc)[0] } }, { type: "paragraph" }] }))
+          .catch(() => toast("The spreadsheet couldn't load. Check your connection and reload.", { icon: "triangle-alert" }));
+    }
+    function appSetup(app: AppMode) {
+      const ed = editor;
+      if (!ed) return;
       document.documentElement.dataset.app = app;
       // The root block is the file; anything else opens as a document, unchanged (§2f).
       let told = false;
       const find = () => {
-        const r = appRootOf(editor.getJSON(), app);
+        const r = appRootOf(ed.getJSON(), app);
         if ("id" in r) {
           setAppRoot(r.id);
           document.documentElement.dataset.appRoot = "1";
@@ -775,18 +792,7 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
         }
       };
       find();
-      editor.on("update", find);
-    }
-    if (app && role === "edit" && editor.isEmpty && session.isNew) {
-      // The file records its type (manifest `type`), so it reopens the same way anywhere.
-      setMeta(doc, { app }, null);
-      if (app === "whiteboard") start("boardblank");
-      else if (app === "database") start("dbblank");
-      else
-        void import("./editor/blockdata")
-          .then((m) => m.loadSheet())
-          .then((m) => editor.commands.setContent({ type: "doc", content: [{ type: "spreadsheet", attrs: { sheetId: m.createSheetBlock(doc)[0] } }, { type: "paragraph" }] }))
-          .catch(() => toast("The spreadsheet couldn't load. Check your connection and reload.", { icon: "triangle-alert" }));
+      ed.on("update", find);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
@@ -1390,7 +1396,8 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
 
   const shell = useMemo(() => ({ root, compact }), [root, compact]);
   // FTY-03: the host draws the file header (`[host.editor] chrome = "host"`), so no top bar here.
-  const hostChrome = profileStore.get()?.chrome === "host";
+  // WS-DEMO: the Workspace demo asks for the same with `#demo&chrome=host`.
+  const hostChrome = profileStore.get()?.chrome === "host" || (!!session.demo && demoLaunch(window.location.hash).hostChrome);
 
   return (
     <ShellCtx.Provider value={shell}>

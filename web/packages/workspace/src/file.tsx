@@ -10,8 +10,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, Building2, Check, Copy, Download, Globe, History, LayoutTemplate, Link2, Lock, MessageSquare, MoreHorizontal, PanelLeft, Pencil, Share, Star, Trash2, UserPlus, Users, X,
 } from "lucide-react";
-import { ago, api, type Card } from "./api";
-import { go, onLink } from "./router";
+import { ago, api, DEMO, type Card } from "./api";
+import { absUrl, go, link, onLink } from "./router";
 import { useApp } from "./shell";
 import { Avatar, Modal, TypeTile, useToast } from "./ui";
 
@@ -45,6 +45,8 @@ export function EditorFrame({
   const name = useRef(`oc-${Math.random().toString(36).slice(2)}`);
   const toast = useToast();
   useEffect(() => {
+    // WS-DEMO: the token is the editor's `#demo` launch (demo.ts); there is no /v1/launch.
+    if (DEMO) return void (frame.current!.src = token);
     const block = new URLSearchParams(location.hash.slice(1)).get("block") || "";
     const f = form.current!;
     (f.elements.namedItem("block") as HTMLInputElement).value = /^[\w-]{1,64}$/.test(block) ? block : "";
@@ -70,11 +72,11 @@ export function EditorFrame({
       }
       if (MessageId === "UI_OpenFile" && typeof Values.fileId === "string" && /^[\w-]{1,64}$/.test(Values.fileId)) {
         const b = typeof Values.blockId === "string" && /^[\w-]{1,64}$/.test(Values.blockId) ? `#block=${Values.blockId}` : "";
-        if (Values.newTab) window.open(`/ws/c/${Values.fileId}${b}`, "_blank", "noopener");
+        if (Values.newTab) window.open(link(`/c/${Values.fileId}${b}`), "_blank", "noopener");
         else go(`/c/${Values.fileId}${b}`);
       }
       if (MessageId === "UI_BlockLink" && typeof Values.blockId === "string" && /^[\w-]{1,64}$/.test(Values.blockId)) {
-        const url = `${location.origin}/ws/c/${Values.fileId}#block=${Values.blockId}`;
+        const url = absUrl(`/c/${Values.fileId}#block=${Values.blockId}`);
         navigator.clipboard?.writeText(url).catch(() => {});
         toast("Link to the block copied");
       }
@@ -508,7 +510,7 @@ export function FilePage({ id, onToggleSidebar }: { id: string; onToggleSidebar:
         toast(file.isTemplate ? "No longer a template" : "Saved as a template for everyone");
       }
       if (what === "link") {
-        await navigator.clipboard?.writeText(`${location.origin}/ws/c/${id}`).catch(() => {});
+        await navigator.clipboard?.writeText(absUrl(`/c/${id}`)).catch(() => {});
         toast("Link copied. Only people with access can open it.");
       }
       if (what === "delete") {
@@ -541,7 +543,7 @@ export function FilePage({ id, onToggleSidebar }: { id: string; onToggleSidebar:
           {parts.map((p, i) => (
             <span key={i} className={`par ${i < parts.length - 1 ? "hide-s" : ""}`}>
               {i === 0 ? (
-                <a href={`/ws/w/${file.workspaceId}`} onClick={(e) => onLink(e, `/w/${file.workspaceId}`)}>
+                <a href={link(`/w/${file.workspaceId}`)} onClick={(e) => onLink(e, `/w/${file.workspaceId}`)}>
                   {p}
                 </a>
               ) : (

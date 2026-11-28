@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /app/
+Disallow: /workspace-demo/
 
 Sitemap: https://canvas.casualoffice.org/sitemap.xml

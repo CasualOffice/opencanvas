@@ -11,7 +11,7 @@ import "./proto.css";
 import "./app.css";
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { api, ApiError, type Card, type Me, type Space } from "./api";
+import { api, ApiError, DEMO, installFake, type Card, type Me, type Space } from "./api";
 import { InviteSignup, LinkVisit, Reset, Setup, SignIn } from "./auth";
 import { FilePage, VisitorPage } from "./file";
 import { Inbox, Members, MePage, SearchDialog, SettingsPage, TrashPage } from "./pages";
@@ -43,7 +43,10 @@ function Shell({ me, path, onSignedOut }: { me: Me; path: string; onSignedOut: (
   }, [reload, path]);
   // Branding (Settings › Branding): the organisation's accent colour.
   useEffect(() => {
-    if (/^#[0-9a-f]{6}$/i.test(meNow.org.accent)) document.documentElement.style.setProperty("--accent", meNow.org.accent);
+    // The default (#2a5ad7) is the theme's own accent, which has a lighter dark-mode variant;
+    // forcing it in dark mode put dark text on a dark blue (axe, WS-DEMO).
+    if (/^#[0-9a-f]{6}$/i.test(meNow.org.accent) && meNow.org.accent.toLowerCase() !== "#2a5ad7") document.documentElement.style.setProperty("--accent", meNow.org.accent);
+    else document.documentElement.style.removeProperty("--accent");
   }, [meNow.org.accent]);
   const openNew = useCallback(
     (where?: { workspaceId: string; folderId?: string | null }) => {
@@ -143,10 +146,34 @@ function App() {
   return <Shell me={boot.me} path={path} onSignedOut={() => setBoot({ kind: "signin" })} />;
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ToastHost>
-      <App />
-    </ToastHost>
-  </StrictMode>,
-);
+/** WS-DEMO: says what this is, on every page of the demo. */
+function DemoBanner() {
+  return (
+    <div className="banner demo-banner" role="region" aria-label="Demo">
+      <span>
+        <b>Demo: runs in your browser, nothing is saved.</b> Run your own with <code>docker run -p 8080:8080 -v opencanvas:/data ghcr.io/casualoffice/opencanvas-workspace</code>
+      </span>
+      {import.meta.env.VITE_WS_DEMO === "1" && <a href="../workspace.html">About the Workspace</a>}
+    </div>
+  );
+}
+
+const render = () =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <ToastHost>
+        {DEMO ? (
+          <div className="demo-wrap">
+            <DemoBanner />
+            <App />
+          </div>
+        ) : (
+          <App />
+        )}
+      </ToastHost>
+    </StrictMode>,
+  );
+
+// WS-DEMO: the in-browser API is its own chunk, loaded only in the demo.
+if (DEMO) void import("./demo").then((m) => (installFake(m.demoApi()), render()));
+else render();

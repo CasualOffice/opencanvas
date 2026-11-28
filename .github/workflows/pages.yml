@@ -14,6 +14,9 @@ name: pages
 # The demo is web/packages/editor built with OC_EDITOR_BASE=./ (relative asset paths, so it works at any path; formerly the project
 # path); "Try the demo" opens app/#demo, which needs no server. The server's own build
 # keeps the default base /app/.
+#
+# WS-DEMO: "Try the Workspace" opens workspace-demo/, web/packages/workspace built with
+# `build:demo` (relative paths, the API answered in the browser, files opened in app/#demo).
 
 on:
   push:
@@ -44,11 +47,12 @@ jobs:
         with: { version: 9.15.9 }
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml }
-      - name: Build the editor for the project path
+      - name: Build the editor for the project path, and the Workspace demo
         working-directory: web
         run: |
           pnpm install --frozen-lockfile
           OC_EDITOR_BASE=./ pnpm --filter @opencanvas/editor build
+          pnpm --filter @opencanvas/workspace build:demo
       # Regenerated here, so the docs, roadmap and changelog follow README.md and docs/
       # even when site/ was not rebuilt in the commit.
       - name: Markdown renderer tests
@@ -75,11 +79,12 @@ jobs:
                    docs/integration.html docs/wopi.html docs/protocol.html docs/operations.html docs/security.html \
                    docs/architecture.html docs/faq.html docs/facts.html search-index.json sitemap.xml robots.txt llms.txt llms-full.txt \
                    assets/site.css assets/tokens.css assets/site.js assets/theme-init.js assets/logo.svg \
-                   assets/screens/canvas-light.png assets/screens/canvas-light.webp app/index.html; do
+                   assets/screens/canvas-light.png assets/screens/canvas-light.webp app/index.html workspace-demo/index.html; do
             [ -s "_site/$f" ] || { echo "::error::_site/$f is missing or empty"; exit 1; }
           done
           grep -q 'src="./assets/' _site/app/index.html || { echo "::error::app/ was not built with relative asset paths (OC_EDITOR_BASE=./)"; exit 1; }
-          ! find _site/app -name '*.map' | grep -q . || { echo "::error::source maps were published"; exit 1; }
+          grep -q 'src="./assets/' _site/workspace-demo/index.html || { echo "::error::workspace-demo/ was not built with build:demo (relative asset paths)"; exit 1; }
+          ! find _site/app _site/workspace-demo -name '*.map' | grep -q . || { echo "::error::source maps were published"; exit 1; }
           echo "site: $(find _site -type f | wc -l) files"
       # WCAG 2.2 AA with axe on every page, light and dark, 1440 and 390 px: zero findings.
       - name: Accessibility, overflow and console errors on every page
@@ -88,6 +93,9 @@ jobs:
           python3 -I tools/serve-site.py 8700 > /tmp/serve.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:8700/ > /dev/null && break; sleep 1; done
           SHOTS=0 node tools/check-site-pages.mjs
+      # WS-DEMO: the published Workspace demo works: New, a cell, a whiteboard, sharing, search, axe.
+      - name: The Workspace demo
+        run: cd e2e && npx playwright test -c demo.config.ts --workers=2
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

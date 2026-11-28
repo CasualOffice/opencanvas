@@ -6,9 +6,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AtSign, Bell, Folder, Info, Link2, Lock, Search, Share, Trash2, Undo2, UserPlus, Users } from "lucide-react";
-import { ago, api, TYPES } from "./api";
+import { ago, api, DEMO, TYPES } from "./api";
 import { addPasskey, deviceName, passkeysSupported } from "./passkey";
-import { go, onLink } from "./router";
+import { go, link, onLink, signOutTo } from "./router";
 import { useApp } from "./shell";
 import { Avatar, Empty, Modal, TypeTile, useToast } from "./ui";
 
@@ -61,7 +61,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   }, [q, type, space]);
   const open = (h: Hit, tab = false) => {
     const url = `/c/${h.fileId}${h.blockId ? `#block=${h.blockId}` : ""}`;
-    if (tab) window.open(`/ws${url}`, "_blank", "noopener");
+    if (tab) window.open(link(url), "_blank", "noopener");
     else {
       onClose();
       go(url);
@@ -331,7 +331,7 @@ export function Inbox() {
         ) : (
           <div className="sec">
             {items.map((n) => (
-              <a className="sec-r note-row" key={n.id} href={n.canvasId ? `/ws/c/${n.canvasId}${n.blockId ? `#block=${n.blockId}` : ""}` : "#"} onClick={(e) => n.canvasId && onLink(e, `/c/${n.canvasId}${n.blockId ? `#block=${n.blockId}` : ""}`)}>
+              <a className="sec-r note-row" key={n.id} href={n.canvasId ? link(`/c/${n.canvasId}${n.blockId ? `#block=${n.blockId}` : ""}`) : "#"} onClick={(e) => n.canvasId && onLink(e, `/c/${n.canvasId}${n.blockId ? `#block=${n.blockId}` : ""}`)}>
                 <span className={`ic ${n.kind === "mention" ? "t-purple" : "t-blue"}`}>{n.kind === "mention" ? <AtSign size={14} /> : <Share size={14} />}</span>
                 <span className="m">
                   <b>
@@ -689,7 +689,7 @@ export function SettingsPage() {
     try {
       await api.put("/admin/settings", next);
       await reload();
-      toast("Saved");
+      toast(DEMO ? "Demo: not saved" : "Saved");
     } catch (e) {
       toast((e as Error).message);
     }
@@ -934,7 +934,7 @@ export function MePage() {
     try {
       await api.patch("/me", { name });
       await reload();
-      toast("Saved");
+      toast(DEMO ? "Demo: not saved" : "Saved");
     } catch (e) {
       toast((e as Error).message);
     }
@@ -1037,7 +1037,7 @@ export function MePage() {
           className="btn dan"
           onClick={async () => {
             await api.post("/auth/logout");
-            location.href = "/ws/signin";
+            signOutTo();
           }}
         >
           Sign out

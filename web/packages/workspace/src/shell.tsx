@@ -10,7 +10,7 @@ import {
   Menu, Plus, Search, Settings2, Star, Trash2, Upload, User, Users,
 } from "lucide-react";
 import { ago, api, TYPES, type Card, type FileType, type Me, type Space } from "./api";
-import { go, onLink } from "./router";
+import { go, link, onLink, signOutTo } from "./router";
 import { Avatar, Empty, Modal, TypeIcon, TypeTile, useToast } from "./ui";
 
 export interface AppData {
@@ -215,7 +215,7 @@ function Tree({ s, folders, parent, path, depth }: { s: Space; folders: Space["f
     <div className="tree" role="group">
       {kids.map((f) => (
         <div key={f.id}>
-          <a className="nv" role="treeitem" href={`/ws/f/${f.id}`} onClick={(e) => onLink(e, `/f/${f.id}`)} aria-current={path === `/f/${f.id}` ? "true" : undefined}>
+          <a className="nv" href={link(`/f/${f.id}`)} onClick={(e) => onLink(e, `/f/${f.id}`)} aria-current={path === `/f/${f.id}` ? "true" : undefined}>
             <span className="tw" />
             <Folder size={16} />
             <span className="l">{f.name}</span>
@@ -231,7 +231,7 @@ export function Sidebar({ path, onNavigate }: { path: string; onNavigate?: () =>
   const { me, spaces, favourites, openSearch } = useApp();
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const nv = (to: string, label: string, icon: ReactNode, extra?: ReactNode) => (
-    <a className="nv" href={`/ws${to}`} onClick={(e) => (onLink(e, to), onNavigate?.())} aria-current={path === to ? "true" : undefined}>
+    <a className="nv" href={link(`${to}`)} onClick={(e) => (onLink(e, to), onNavigate?.())} aria-current={path === to ? "true" : undefined}>
       {icon}
       <span className="l">{label}</span>
       {extra}
@@ -239,7 +239,7 @@ export function Sidebar({ path, onNavigate }: { path: string; onNavigate?: () =>
   );
   const signOut = async () => {
     await api.post("/auth/logout").catch(() => {});
-    location.href = "/ws/signin";
+    signOutTo();
   };
   return (
     <aside className="sb" aria-label="Sidebar">
@@ -261,7 +261,7 @@ export function Sidebar({ path, onNavigate }: { path: string; onNavigate?: () =>
         {nv("/favourites", "Favourites", <Star size={16} />, favourites ? <span className="n">{favourites}</span> : null)}
         {nv("/shared", "Shared with me", <Users size={16} />)}
         <div className="cap">Workspaces</div>
-        <div role="tree" aria-label="Workspaces">
+        <div role="group" aria-label="Workspaces">
           {spaces.map((s) => {
             const isOpen = open[s.id] ?? (path === `/w/${s.id}` || s.folders.some((f) => path === `/f/${f.id}`));
             return (
@@ -272,7 +272,7 @@ export function Sidebar({ path, onNavigate }: { path: string; onNavigate?: () =>
                       {s.folders.length ? <ChevronRight size={14} /> : null}
                     </span>
                   </button>
-                  <a className="nv" role="treeitem" href={`/ws/w/${s.id}`} onClick={(e) => (onLink(e, `/w/${s.id}`), onNavigate?.())} aria-current={path === `/w/${s.id}` ? "true" : undefined}>
+                  <a className="nv" href={link(`/w/${s.id}`)} onClick={(e) => (onLink(e, `/w/${s.id}`), onNavigate?.())} aria-current={path === `/w/${s.id}` ? "true" : undefined}>
                     <SpaceIcon s={s} />
                     <span className="l">{s.name}</span>
                     {s.visibility === "private" && !s.personal && <Lock size={12} />}
@@ -294,7 +294,7 @@ export function Sidebar({ path, onNavigate }: { path: string; onNavigate?: () =>
           <b>{me.name}</b>
           <small>{me.role[0]!.toUpperCase() + me.role.slice(1)}</small>
         </span>
-        <a className="btn ic" href="/ws/inbox" onClick={(e) => onLink(e, "/inbox")} aria-label={`Notifications${me.unread ? `, ${me.unread} unread` : ""}`}>
+        <a className="btn ic" href={link("/inbox")} onClick={(e) => onLink(e, "/inbox")} aria-label={`Notifications${me.unread ? `, ${me.unread} unread` : ""}`}>
           <Bell size={16} />
           {me.unread > 0 && <span className="dot" />}
         </a>
@@ -357,7 +357,7 @@ export function FileList({ list, mode, onStar }: { list: Card[]; mode: "grid" | 
       <div className="cg">
         {list.map((c) => (
           <div className="card" key={c.id}>
-            <a href={`/ws/c/${c.id}`} onClick={(e) => onLink(e, `/c/${c.id}`)} className="card-a" aria-label={`${c.name}, ${TYPES.find((t) => t.id === c.type)?.label}`}>
+            <a href={link(`/c/${c.id}`)} onClick={(e) => onLink(e, `/c/${c.id}`)} className="card-a" aria-label={`${c.name}, ${TYPES.find((t) => t.id === c.type)?.label}`}>
               <Thumb c={c} />
               <div className="card-b">
                 <b>
@@ -396,7 +396,7 @@ export function FileList({ list, mode, onStar }: { list: Card[]; mode: "grid" | 
           {list.map((c) => (
             <tr className="rw" key={c.id}>
               <td>
-                <a className="nm" href={`/ws/c/${c.id}`} onClick={(e) => onLink(e, `/c/${c.id}`)}>
+                <a className="nm" href={link(`/c/${c.id}`)} onClick={(e) => onLink(e, `/c/${c.id}`)}>
                   <TypeTile type={c.type} />
                   {c.name}
                 </a>
@@ -466,7 +466,7 @@ export function Browse({ path }: { path: string }) {
         <span className="crumbs">
           {folderObj && space && (
             <>
-              <a className="par" href={`/ws/w/${space.id}`} onClick={(e) => onLink(e, `/w/${space.id}`)}>
+              <a className="par" href={link(`/w/${space.id}`)} onClick={(e) => onLink(e, `/w/${space.id}`)}>
                 {space.name}
               </a>
               <span className="sep">›</span>
@@ -502,7 +502,7 @@ export function Browse({ path }: { path: string }) {
                 </div>
                 <div className="cont">
                   {recent.slice(0, 4).map((c) => (
-                    <a className="cc" key={c.id} href={`/ws/c/${c.id}`} onClick={(e) => onLink(e, `/c/${c.id}`)}>
+                    <a className="cc" key={c.id} href={link(`/c/${c.id}`)} onClick={(e) => onLink(e, `/c/${c.id}`)}>
                       <TypeTile type={c.type} size="lg" />
                       <span className="m">
                         <b>{c.name}</b>
@@ -527,7 +527,7 @@ export function Browse({ path }: { path: string }) {
         {subfolders.length > 0 && (
           <div className="cont" style={{ marginBottom: "1rem" }}>
             {subfolders.map((f) => (
-              <a className="cc" key={f.id} href={`/ws/f/${f.id}`} onClick={(e) => onLink(e, `/f/${f.id}`)}>
+              <a className="cc" key={f.id} href={link(`/f/${f.id}`)} onClick={(e) => onLink(e, `/f/${f.id}`)}>
                 <span className="ctile t-gray" style={{ width: "2rem", height: "2rem", borderRadius: ".5rem" }}>
                   <Folder size={16} />
                 </span>

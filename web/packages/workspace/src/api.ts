@@ -62,7 +62,27 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * WS-DEMO: the website's demo (`build:demo`, served at /workspace-demo/) or `#demo`. The API is
+ * then answered in this browser (demo.ts, a lazy chunk) and nothing reaches a server.
+ */
+export const DEMO: boolean = (() => {
+  if (import.meta.env.VITE_WS_DEMO === "1") return true;
+  try {
+    if (/^#demo(&|$)/.test(location.hash)) sessionStorage.setItem("ws.demo", "1");
+    return sessionStorage.getItem("ws.demo") === "1";
+  } catch {
+    return /^#demo(&|$)/.test(location.hash);
+  }
+})();
+
+type Handler = (method: string, path: string, body?: unknown) => Promise<unknown>;
+let fake: Handler | null = null;
+/** WS-DEMO: answer every call in the browser. */
+export const installFake = (h: Handler) => void (fake = h);
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (fake) return (await fake(method, path, body)) as T;
   const r = await fetch(`/api/ws${path}`, {
     method,
     credentials: "same-origin",

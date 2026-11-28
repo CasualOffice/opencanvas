@@ -80,3 +80,14 @@ export function appMode(hash: string): AppMode | null {
   const a = new URLSearchParams(hash.replace(/^#/, "")).get("app");
   return a === "spreadsheet" || a === "whiteboard" || a === "database" ? a : null;
 }
+
+/**
+ * WS-DEMO: how the website's Workspace demo opens a file in `#demo`: `app=` (a typed file),
+ * `new=1` (it starts empty, of its type), `chrome=host` (the Workspace draws the file header,
+ * as `[host.editor] chrome = "host"`) and `name=` (the file's name).
+ */
+export function demoLaunch(hash: string): { app: AppMode | null; blank: boolean; hostChrome: boolean; name: string | null } {
+  const p = new URLSearchParams(hash.replace(/^#/, ""));
+  const name = p.get("name")?.trim().slice(0, 120) || null;
+  return { app: appMode(hash), blank: p.get("new") === "1", hostChrome: p.get("chrome") === "host", name };
+}

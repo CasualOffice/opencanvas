@@ -29,6 +29,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 EDITOR = ROOT / "web/packages/editor"
+WORKSPACE = ROOT / "web/packages/workspace"
 PREFIX = "/"  # the site is served at the root of canvas.casualoffice.org
 
 
@@ -109,6 +110,13 @@ def main() -> int:
                     problems.append(f"{rel}: site/app/ exists, but app/ is the published demo copy of the editor")
                 elif not app_file(list(inside[1:]) if parts.path.rstrip("/").split("/")[-1] != "app" else []):
                     problems.append(f"{rel}: {link!r} names no file of the editor build")
+                continue
+            if inside and inside[0] == "workspace-demo":
+                # WS-DEMO: the Workspace's demo build, copied there by build-site.py --publish.
+                if (SITE / "workspace-demo").exists():
+                    problems.append(f"{rel}: site/workspace-demo/ exists, but workspace-demo/ is the published Workspace demo")
+                elif len(inside) > 1 or not (WORKSPACE / "index.html").is_file():
+                    problems.append(f"{rel}: {link!r} names no file of the Workspace demo build (link to workspace-demo/)")
                 continue
             if parts.path.endswith("/") or target.is_dir():
                 target = target / "index.html"
