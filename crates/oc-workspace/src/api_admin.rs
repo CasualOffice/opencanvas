@@ -36,6 +36,7 @@ pub fn router() -> Router<Ws> {
         .route("/admin/checklist", get(checklist))
         .route("/admin/checklist/dismiss", post(dismiss_checklist))
         .route("/admin/backups", get(list_backups).post(backup_now))
+        .route("/admin/email/test", post(email_test))
         .route("/branding", get(branding))
 }
 
@@ -215,7 +216,18 @@ async fn reset_link(
         return Err(ApiError::not_found());
     }
     let url = crate::api::make_reset_link(&ws, &uid, Some(&me.id)).await?;
-    Ok(Json(json!({"url": url, "expiresInHours": 24})))
+    // Also e-mailed to them when SMTP is on; the admin can always copy the link.
+    let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = ?")
+        .bind(&uid)
+        .fetch_one(&ws.db.pool)
+        .await?;
+    let org = crate::mail::org(&ws).await;
+    let mut out = json!({"url": url, "expiresInHours": 24, "emailed": false, "email": email});
+    match crate::mail::send(&ws, &crate::mail::reset(&org, &email, &url)).await {
+        Ok(sent) => out["emailed"] = json!(sent),
+        Err(e) => out["emailError"] = json!(e.to_string()),
+    }
+    Ok(Json(out))
 }
 
 async fn teams(State(ws): State<Ws>, Admin(_): Admin) -> ApiResult<Json<Value>> {
@@ -388,9 +400,30 @@ async fn about(State(ws): State<Ws>, Admin(_): Admin) -> ApiResult<Json<Value>> 
 /// The sign-in page's branding (public: shown before anyone signs in).
 async fn branding(State(ws): State<Ws>) -> ApiResult<Json<Value>> {
     let (s, _) = Settings::load(&ws.db, &ws.cfg).await?;
+    // `email`: the sign-in page offers an e-mailed reset link only when SMTP is on.
     Ok(Json(
-        json!({"orgName": s.org_name, "accent": s.accent, "signInMessage": s.sign_in_message}),
+        json!({"orgName": s.org_name, "accent": s.accent, "signInMessage": s.sign_in_message, "email": s.smtp.enabled}),
     ))
+}
+
+/// "Send a test" (E-mail settings): one message to the admin with the saved settings; the
+/// server's answer comes back as the error.
+async fn email_test(State(ws): State<Ws>, Admin(me): Admin) -> ApiResult<Json<Value>> {
+    let (s, _) = Settings::load(&ws.db, &ws.cfg).await?;
+    if !s.smtp.enabled {
+        return Err(ApiError::bad("SMTP", "Turn on Send e-mail first."));
+    }
+    let mail = crate::mail::test(&s.org_name, &me.email);
+    crate::mail::send_with(&s.smtp, &ws.public_base().await, &mail)
+        .await
+        .map_err(|e| {
+            ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "SMTP",
+                format!("The e-mail server said: {e}"),
+            )
+        })?;
+    Ok(Json(json!({"ok": true, "to": me.email})))
 }
 
 /// The Home setup checklist (prototype 1c, 3a): what an admin still has to do.

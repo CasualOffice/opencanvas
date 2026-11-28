@@ -20,6 +20,7 @@ pub mod config;
 pub mod db;
 pub mod engine;
 pub mod jobs;
+pub mod mail;
 pub mod model;
 pub mod passkeys;
 pub mod search;

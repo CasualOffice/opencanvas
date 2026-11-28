@@ -48,6 +48,8 @@ argon2 = { version = "0.5", default-features = false, features = ["alloc", "pass
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 rsa.workspace = true
 ed25519-dalek = { version = "3", default-features = false }
+# E-mail (WS-08): SMTP with rustls (ring, WebPKI roots); no native TLS, no pool.
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots", "builder"] }
 tikv-jemallocator = { version = "0.6.1", optional = true }
 
 [features]

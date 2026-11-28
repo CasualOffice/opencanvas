@@ -83,9 +83,10 @@ Admins invite from **Admin › Members** (*Invite people*), and anyone who can s
 invite by e-mail address from its Share dialog. An invite is to the organisation (as a Member or a Guest),
 to a workspace, or to one file.
 
-Every invite is a **single-use link that is valid for 7 days**. E-mail is not sent yet, so copy the
-link and send it yourself (chat, your own e-mail). The person who opens it sees who invited them and
-to what, and signs up with a password or with a passkey only.
+Every invite is a **single-use link that is valid for 7 days**. With e-mail set up (below), an
+invite to an address is e-mailed; the link is also shown and copied, so without e-mail you send it
+yourself (chat, your own e-mail). The person who opens it sees who invited them and to what, and
+signs up with a password or with a passkey only.
 
 - **Members** see the organisation's open workspaces and can be added to anything.
 - **Guests** see only what is shared with them and cannot browse the member list.
@@ -97,6 +98,25 @@ If every admin is locked out, the operator can make a reset link from the comman
 ```sh
 docker exec -it opencanvas opencanvas-workspace admin reset-password owner@example.com
 ```
+
+### E-mail
+
+E-mail is optional. In **Admin › Settings › E-mail**, turn on *Send e-mail* and enter the SMTP
+server, the port and security (STARTTLS on 587, or TLS on 465), the user name and password, and the
+From address (`Acme Canvas <canvas@acme.example>`). *Send test* sends a message to you with those
+settings and shows the server's answer if it fails. The password is write-only: the page never
+shows it again.
+
+With e-mail on, the Workspace sends:
+
+- **invites** made for an address (Members, or a file's Share dialog);
+- **password resets**: *Forgot password?* on the sign-in page mails a link (24 hours, single use;
+  at most one every 10 minutes, and the page says the same whether or not the address has an
+  account), and an admin's *Reset sign-in* link is mailed as well as copied;
+- **share notices** when someone shares a file or folder with you.
+
+If the server cannot be reached, the invite or reset link is still made and the app says why the
+mail was not sent. Without e-mail, *Forgot password?* tells people to ask an admin.
 
 ## 4. Passkeys
 
@@ -226,8 +246,8 @@ described in the [operations guide](13-OPERATIONS-AND-DEPLOYMENT.md).
 
 - **No single sign-on yet.** OIDC SSO is on the backlog (WS-07); sign-in is passwords, passkeys and
   invite links.
-- **E-mail is not sent yet.** SMTP settings can be saved, but invites, mentions and password resets
-  are links you copy (WS-08).
+- **E-mail covers invites, password resets and share notices** (section 3). Mentions are in the
+  inbox only, and there is no digest.
 - **Backups are manual** (section 8); no schedule, encrypted archive or restore command yet (WS-20).
 - **Files are stored on the volume.** S3-compatible storage is not there yet (WS-11).
 - **No presence or thumbnails on file cards yet** (WS-12).
