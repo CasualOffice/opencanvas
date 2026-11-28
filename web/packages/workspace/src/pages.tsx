@@ -5,7 +5,7 @@
 // person's own page.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ago, api, DEMO, TYPES } from "./api";
+import { Archive, AtSign, Bell, Check, Download, Folder, Info, Link2, Lock, RefreshCw, Search, Send, Share, Trash2, TriangleAlert, Undo2, UserPlus, Users } from "lucide-react";
 import { ago, api, DEMO, TYPES } from "./api";
 import { addPasskey, deviceName, passkeysSupported } from "./passkey";
 import { go, link, onLink, signOutTo } from "./router";
