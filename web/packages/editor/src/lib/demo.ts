@@ -13,6 +13,7 @@ import { setMeta } from "./meta";
 import type { Collab, Control, ConnState, Session } from "./session";
 import { localCollab } from "./session";
 import { loadDatabase, loadSheet } from "../editor/blockdata";
+import { demoLaunch, type AppMode } from "./wording";
 
 export const DEMO_USERS: Record<string, OcUser & { role: Role }> = {
   me: { id: "u_priya", name: "Priya Shah", color: "#2a5ad7", role: "edit" },
@@ -26,15 +27,17 @@ const LIN_TEXT = "Viewers get a fast HTML preview with no WebSocket, so a link i
 
 export function demoSession(role: Role): Session {
   const me = DEMO_USERS.me;
+  // WS-DEMO: the Workspace demo opens its files here, named, typed and (new) empty.
+  const l = demoLaunch(window.location.hash);
   return {
     ticket: "demo",
     room: "demo",
     role,
     user: { id: me.id, name: me.name, color: me.color, avatar: null },
-    file: { id: "demo", name: "Sprint 42 planning" },
+    file: { id: "demo", name: l.name ?? "Sprint 42 planning" },
     host: { id: "acme", name: "Acme" },
     perms: { export: true, download: true, comment: true },
-    isNew: false,
+    isNew: l.blank,
     wsUrl: "",
     demo: true,
   };
@@ -71,10 +74,21 @@ function demoBlocks(): TB[] {
   ];
 }
 
+const BUDGET = [
+  ["Item", "Total", "Qty", "Price"],
+  ["Venue hire", "=C2*D2", "1", "4200"],
+  ["Catering lunch", "=C3*D3", "120", "38"],
+  ["Lanyards", "=C4*D4", "400", "2.4"],
+  ["Stage AV", "=C5*D5", "1", "1850"],
+  ["Total", "=SUM(B2:B5)", "", ""],
+];
+const BUDGET_STYLE = { "A1:D1": { b: true, bg: "gray" }, "B2:B6": { nf: "cur" }, "D2:D5": { nf: "cur" }, "A6:D6": { b: true, bt: 2 } };
+const TIMELINE = { lengths: [4, 3, 5, 6, 3, 2, 3], hours: [16, 12, 30, 40, 12, 8, 10], deps: [[1, 0], [2, 1], [4, 3], [6, 3]] as [number, number][], view: "table" as const };
+
 export interface Demo {
   collab: Collab;
   /** Seeds the doc through the editor (so Tiptap owns the schema), then starts peers. */
-  seed(setContent: (json: object) => void): Promise<void>;
+  seed(setContent: (json: object) => void, app?: AppMode | null, name?: string | null): Promise<void>;
   users: typeof DEMO_USERS;
   simulate(s: string): void;
   destroy(): void;
@@ -135,8 +149,15 @@ export function createDemo(role: Role): Demo {
     return aw;
   };
 
-  const seed = async (setContent: (json: object) => void) => {
+  const seed = async (setContent: (json: object) => void, app?: AppMode | null, name?: string | null) => {
     const people = Object.fromEntries(Object.values(DEMO_USERS).map((u) => [u.id, u.name]));
+    // WS-DEMO: a typed file is its one sample block (the launch budget, the flow board, the backlog).
+    if (app) {
+      setMeta(doc, { title: name ?? "Untitled", app });
+      setContent(await typedSample(app, people));
+      startPeers();
+      return;
+    }
     setMeta(doc, { title: "Sprint 42 planning", icon: "rocket", tone: "blue", template: "demo" });
     const json = (await buildDoc(demoBlocks(), { doc, people, me: { id: s.user.id, name: s.user.name } })) as { content: { type: string; attrs?: Record<string, unknown> }[] };
     // The newer blocks (v0.4): the backlog gets Start, Estimate and Blocked by and opens on its
@@ -144,19 +165,12 @@ export function createDemo(role: Role): Demo {
     const dbAt = json.content.findIndex((n) => n.type === "database");
     try {
       const [sheetMod, dbMod] = await Promise.all([loadSheet(), loadDatabase()]);
-      if (dbAt >= 0) dbMod.seedTimeline(doc, String(json.content[dbAt].attrs?.dbId), { lengths: [4, 3, 5, 6, 3, 2, 3], hours: [16, 12, 30, 40, 12, 8, 10], deps: [[1, 0], [2, 1], [4, 3], [6, 3]], view: "table" });
+      if (dbAt >= 0) dbMod.seedTimeline(doc, String(json.content[dbAt].attrs?.dbId), TIMELINE);
       const b = await sheetMod.seedSheet(
         doc,
         "Budget",
-        [
-          ["Item", "Total", "Qty", "Price"],
-          ["Venue hire", "=C2*D2", "1", "4200"],
-          ["Catering lunch", "=C3*D3", "120", "38"],
-          ["Lanyards", "=C4*D4", "400", "2.4"],
-          ["Stage AV", "=C5*D5", "1", "1850"],
-          ["Total", "=SUM(B2:B5)", "", ""],
-        ],
-        { "A1:D1": { b: true, bg: "gray" }, "B2:B6": { nf: "cur" }, "D2:D5": { nf: "cur" }, "A6:D6": { b: true, bt: 2 } },
+        BUDGET,
+        BUDGET_STYLE,
         [9, 7, 4, 6],
       );
       json.content.splice(
@@ -178,6 +192,18 @@ export function createDemo(role: Role): Demo {
     msgs?.get(0)?.set("at", Date.now() - 9 * 60000);
     msgs?.get(1)?.set("at", Date.now() - 7 * 60000);
     startPeers();
+  };
+
+  const typedSample = async (app: AppMode, people: Record<string, string>): Promise<object> => {
+    const ctx = { doc, people, me: { id: s.user.id, name: s.user.name } };
+    if (app === "whiteboard") return buildDoc([BOARD("flow")], ctx);
+    if (app === "database") {
+      const json = (await buildDoc([DB("tasks")], ctx)) as { content: { attrs?: Record<string, unknown> }[] };
+      (await loadDatabase()).seedTimeline(doc, String(json.content[0]?.attrs?.dbId), TIMELINE);
+      return json;
+    }
+    const b = await (await loadSheet()).seedSheet(doc, "Budget", BUDGET, BUDGET_STYLE, [9, 7, 4, 6]);
+    return { type: "doc", content: [{ type: "spreadsheet", attrs: { sheetId: b.blockId } }, { type: "paragraph" }] };
   };
 
   const startPeers = () => {

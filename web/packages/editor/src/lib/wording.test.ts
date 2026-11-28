@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 
 // vitest runs from the package directory.
 const src = (f: string) => readFileSync(resolve(process.cwd(), "src", f), "utf8");
-import { appMode, showsGallery, temporaryWording, wordingOf } from "./wording";
+import { appMode, demoLaunch, showsGallery, temporaryWording, wordingOf } from "./wording";
 
 describe("temporary wording", () => {
   it("defaults to the meeting wording Jitsi shows, unchanged", () => {
@@ -78,5 +78,18 @@ describe("start screen", () => {
     expect(showsGallery({ ...base, role: "view" })).toBe(false);
     expect(showsGallery({ ...base, empty: false })).toBe(false);
     expect(showsGallery({ ...base, isNew: false })).toBe(false);
+  });
+});
+
+describe("demoLaunch (WS-DEMO: the Workspace demo opens files in `#demo`)", () => {
+  it("reads the typed file, a new file, the host chrome and the name", () => {
+    expect(demoLaunch("#demo")).toEqual({ app: null, blank: false, hostChrome: false, name: null });
+    expect(demoLaunch("#demo&app=spreadsheet&new=1&chrome=host&name=Q4%20budget")).toEqual({ app: "spreadsheet", blank: true, hostChrome: true, name: "Q4 budget" });
+    expect(demoLaunch("#demo&app=whiteboard")).toEqual({ app: "whiteboard", blank: false, hostChrome: false, name: null });
+  });
+  it("ignores anything else", () => {
+    expect(demoLaunch("#demo&app=slides&chrome=editor&new=0").app).toBeNull();
+    expect(demoLaunch("#demo&chrome=editor&new=0")).toMatchObject({ blank: false, hostChrome: false });
+    expect(demoLaunch("#demo&name=" + "x".repeat(300)).name).toHaveLength(120);
   });
 });
