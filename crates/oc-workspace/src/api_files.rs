@@ -139,7 +139,7 @@ async fn cards(ws: &Ws, me: &Me, s: &Snapshot, list: Vec<Canvas>) -> ApiResult<V
                 "id": c.id, "name": c.name, "type": c.ftype,
                 "workspaceId": c.workspace_id, "workspace": wsn.get(&c.workspace_id),
                 "folderId": c.folder_id, "folder": c.folder_id.as_ref().and_then(|f| fon.get(f)),
-                "updatedAt": c.updated_at, "updatedBy": nm.get(&by), "size": c.size, "version": c.version,
+                "updatedAt": c.updated_at, "createdAt": c.created_at, "updatedBy": nm.get(&by), "size": c.size, "version": c.version,
                 "star": stars.contains(&c.id), "role": s.can_open(&me.id, &c.id).map(Role::as_str),
                 "isTemplate": c.is_template, "deletedAt": c.deleted_at,
             })

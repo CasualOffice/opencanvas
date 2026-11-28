@@ -44,6 +44,8 @@ export interface Card {
   folderId: string | null;
   folder?: string | null;
   updatedAt: number;
+  /** Older servers leave it out; Sort › Created then uses the edit time. */
+  createdAt?: number;
   updatedBy?: string;
   size: number;
   version: number;

@@ -47,6 +47,7 @@ interface DemoFile {
   /** What search finds in it besides its name. */
   text: string;
   shared: boolean;
+  createdAt?: number;
   deletedAt?: number;
   grants: { principalKind: "user" | "team"; principalId: string; role: string }[];
   link: { access: string; role: string; expiresAt: number | null; password: string; token: string };
@@ -147,7 +148,7 @@ export function demoApi() {
   const get = (cid: string) => live().find((f) => f.id === cid) ?? fail(404, "This file doesn't exist, or you don't have access to it.", "NOT_FOUND");
   const card = (f: DemoFile): Card => ({
     id: f.id, name: f.name, type: f.type, workspaceId: f.workspaceId, workspace: space(f.workspaceId)?.name, folderId: f.folderId, folder: folder(f.folderId)?.name ?? null,
-    updatedAt: f.updatedAt, updatedBy: f.updatedBy, size: f.size, version: f.version, star: f.star, role: "full", isTemplate: f.isTemplate,
+    updatedAt: f.updatedAt, createdAt: f.createdAt ?? f.updatedAt - f.version * 3 * H, updatedBy: f.updatedBy, size: f.size, version: f.version, star: f.star, role: "full", isTemplate: f.isTemplate,
   });
   const recent = () => live().sort((a, b) => b.updatedAt - a.updatedAt).map(card);
   const location_ = (f: DemoFile) => [space(f.workspaceId)?.name, folder(f.folderId)?.name].filter(Boolean).join(" › ");
@@ -289,6 +290,13 @@ export function demoApi() {
       }
     }],
     ["DELETE", /^\/folders\/([\w-]+)$/, ([, i]) => void ((folder(i!) ?? fail(404, "That folder doesn't exist.", "NOT_FOUND")).deletedAt = Date.now())],
+    ["POST", /^\/workspaces$/, (_, b) => {
+      const name = String(b?.name ?? "").trim().slice(0, 80) || fail(400, "Give it a name.", "NAME");
+      if (st.spaces.some((s) => s.name.toLowerCase() === name.toLowerCase())) fail(409, "There is a workspace with that name.", "NAME");
+      const s = { id: id("w_"), name, icon: "", color: "purple", visibility: "open" as const, personal: false, description: "", members: [ME.id] };
+      st.spaces.push(s);
+      return { id: s.id };
+    }],
     ["PATCH", /^\/workspaces\/([\w-]+)$/, ([, w], b) => {
       const s = space(w!) ?? fail(404, "That workspace doesn't exist.", "NOT_FOUND");
       if (typeof b?.name === "string" && b.name.trim()) s.name = b.name.trim().slice(0, 80);

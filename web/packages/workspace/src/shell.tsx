@@ -4,7 +4,7 @@
 // The app shell (3a, 10a): sidebar with the workspace tree, Home and folder views as a grid or a
 // list, the typed New menu (13a, 13j) and the templates dialog (3b).
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Bell, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, X, Clock, Folder, FolderPlus, Home, LayoutGrid, LayoutTemplate, List, Lock, LogOut,
   Menu, MoreHorizontal, Plus, Search, Settings2, Star, Trash2, Upload, User, Users,
@@ -12,7 +12,7 @@ import {
 import { ago, api, TYPES, type Card, type FileType, type Me, type Space } from "./api";
 import { go, link, onLink, signOutTo } from "./router";
 import { useActions } from "./actions";
-import { Avatar, Empty, Modal, TypeIcon, TypeTile, useContextMenu, useMenu, useToast, type MenuItem } from "./ui";
+import { Avatar, Empty, Modal, TypeIcon, TypeTile, useContextMenu, useDialogs, useMenu, usePhone, useToast, type MenuItem } from "./ui";
 
 export interface AppData {
   me: Me;
@@ -25,6 +25,8 @@ export interface AppData {
   openTemplates: (where: { workspaceId: string; folderId?: string | null }) => void;
   /** The share dialog (5a) for any file, from its page or a menu. */
   openShare: (c: Card) => void;
+  /** The open file's place, so the sidebar can show where it is (WSUX-18). */
+  here: { workspaceId: string; folderId: string | null } | null;
 }
 
 export const AppCtx = createContext<AppData>(null as unknown as AppData);
@@ -205,11 +207,14 @@ function SpaceIcon({ s }: { s: Space }) {
 }
 
 /** A ⋯ button that opens an item's menu (WSUX-02). */
-export function MoreButton({ label, items, className = "" }: { label: string; items: () => MenuItem[]; className?: string }) {
+export function MoreButton({ label, items, className = "", tab }: { label: string; items: () => MenuItem[]; className?: string; tab?: number }) {
   const open = useMenu();
   return (
     <button
       type="button"
+      tabIndex={tab}
+      // In the tree the item itself opens the menu (Shift+F10); this one is for the mouse.
+      aria-hidden={tab === -1 ? true : undefined}
       className={`btn ic more-b ${className}`}
       aria-label={`Actions for ${label}`}
       aria-haspopup="menu"
@@ -224,31 +229,46 @@ export function MoreButton({ label, items, className = "" }: { label: string; it
   );
 }
 
-function FolderNode({ s, f, path, depth, onNavigate }: { s: Space; f: Space["folders"][number]; path: string; depth: number; onNavigate?: () => void }) {
+/** Where the sidebar marks you: the page, or for an open file the folder it is in (WSUX-18). */
+type Here = { path: string; loc: string | null; tab: string };
+
+function FolderNode({ s, f, here, level, onNavigate }: { s: Space; f: Space["folders"][number]; here: Here; level: number; onNavigate?: () => void }) {
   const acts = useActions();
   const cm = useContextMenu(f.name, () => acts.folderItems(s, f));
+  const to = `/f/${f.id}`;
+  const kids = s.folders.some((x) => x.parentId === f.id);
   return (
-    <div>
-      <div className="nv-row has-more">
-        <a className="nv" href={link(`/f/${f.id}`)} onClick={(e) => (onLink(e, `/f/${f.id}`), onNavigate?.())} aria-current={path === `/f/${f.id}` ? "true" : undefined} {...cm}>
+    <div role="none">
+      <div className="nv-row has-more" role="none">
+        <a
+          className="nv"
+          role="treeitem"
+          aria-level={level}
+          aria-expanded={kids ? true : undefined}
+          tabIndex={here.tab === to ? 0 : -1}
+          href={link(to)}
+          onClick={(e) => (onLink(e, to), onNavigate?.())}
+          aria-current={here.path === to ? "true" : here.loc === to ? "location" : undefined}
+          {...cm}
+        >
           <span className="tw" />
           <Folder size={16} />
           <span className="l">{f.name}</span>
         </a>
-        <MoreButton label={f.name} items={() => acts.folderItems(s, f)} className="sb-more" />
+        <MoreButton label={f.name} items={() => acts.folderItems(s, f)} className="sb-more" tab={-1} />
       </div>
-      <Tree s={s} folders={s.folders} parent={f.id} path={path} depth={depth + 1} onNavigate={onNavigate} />
+      <Tree s={s} parent={f.id} here={here} level={level + 1} onNavigate={onNavigate} />
     </div>
   );
 }
 
-function Tree({ s, folders, parent, path, depth, onNavigate }: { s: Space; folders: Space["folders"]; parent: string | null; path: string; depth: number; onNavigate?: () => void }) {
-  const kids = folders.filter((f) => f.parentId === parent);
-  if (!kids.length || depth > 8) return null;
+function Tree({ s, parent, here, level, onNavigate }: { s: Space; parent: string | null; here: Here; level: number; onNavigate?: () => void }) {
+  const kids = s.folders.filter((f) => f.parentId === parent);
+  if (!kids.length || level > 10) return null;
   return (
     <div className="tree" role="group">
       {kids.map((f) => (
-        <FolderNode key={f.id} s={s} f={f} path={path} depth={depth} onNavigate={onNavigate} />
+        <FolderNode key={f.id} s={s} f={f} here={here} level={level} onNavigate={onNavigate} />
       ))}
     </div>
   );
@@ -266,37 +286,102 @@ function NavItem({ to, label, icon, extra, path, onNavigate }: { to: string; lab
   );
 }
 
-function SpaceNode({ s, path, isOpen, onToggle, onNavigate }: { s: Space; path: string; isOpen: boolean; onToggle: () => void; onNavigate?: () => void }) {
+function SpaceNode({ s, here, isOpen, onToggle, onNavigate }: { s: Space; here: Here; isOpen: boolean; onToggle: () => void; onNavigate?: () => void }) {
   const acts = useActions();
   const cm = useContextMenu(s.name, () => acts.spaceItems(s));
+  const to = `/w/${s.id}`;
   return (
-    <div>
-      <div className="nv-row has-more">
-        <button className="nv tw-b" aria-label={isOpen ? `Collapse ${s.name}` : `Expand ${s.name}`} aria-expanded={isOpen} onClick={onToggle} disabled={!s.folders.length}>
+    <div role="none">
+      <div className="nv-row has-more" role="none">
+        {/* The chevron is for the mouse; the keyboard opens and closes with the arrows on the item. */}
+        <button className="nv tw-b" tabIndex={-1} aria-hidden="true" onClick={onToggle} disabled={!s.folders.length}>
           <span className="tw" data-open={isOpen}>
             {s.folders.length ? <ChevronRight size={14} /> : null}
           </span>
         </button>
-        <a className="nv" href={link(`/w/${s.id}`)} onClick={(e) => (onLink(e, `/w/${s.id}`), onNavigate?.())} aria-current={path === `/w/${s.id}` ? "true" : undefined} {...cm}>
+        <a
+          className="nv"
+          role="treeitem"
+          aria-level={1}
+          aria-expanded={s.folders.length ? isOpen : undefined}
+          data-ws={s.id}
+          tabIndex={here.tab === to ? 0 : -1}
+          href={link(to)}
+          onClick={(e) => (onLink(e, to), onNavigate?.())}
+          aria-current={here.path === to ? "true" : here.loc === to ? "location" : undefined}
+          {...cm}
+        >
           <SpaceIcon s={s} />
           <span className="l">{s.name}</span>
           {s.visibility === "private" && !s.personal && <Lock size={12} />}
         </a>
-        <MoreButton label={s.name} items={() => acts.spaceItems(s)} className="sb-more" />
+        <MoreButton label={s.name} items={() => acts.spaceItems(s)} className="sb-more" tab={-1} />
       </div>
-      {isOpen && <Tree s={s} folders={s.folders} parent={null} path={path} depth={0} onNavigate={onNavigate} />}
+      {isOpen && <Tree s={s} parent={null} here={here} level={2} onNavigate={onNavigate} />}
     </div>
   );
 }
 
+/** Arrow keys in the workspace tree (12): Up and Down move, Right opens or goes in, Left closes or goes up. */
+function treeKeys(e: React.KeyboardEvent<HTMLDivElement>, toggle: (ws: string, open: boolean) => void) {
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=treeitem]")];
+  const i = items.indexOf(document.activeElement as HTMLElement);
+  if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+  const cur = items[i]!;
+  const lvl = (x: HTMLElement) => Number(x.getAttribute("aria-level") || 1);
+  const to = (x: HTMLElement | undefined) => {
+    if (!x) return;
+    e.preventDefault();
+    x.focus();
+  };
+  if (e.key === "ArrowDown") to(items[i + 1]);
+  else if (e.key === "ArrowUp") to(items[i - 1]);
+  else if (e.key === "Home") to(items[0]);
+  else if (e.key === "End") to(items[items.length - 1]);
+  else if (e.key === "ArrowRight") {
+    if (cur.getAttribute("aria-expanded") === "false" && cur.dataset.ws) {
+      e.preventDefault();
+      toggle(cur.dataset.ws, true);
+    } else if (cur.getAttribute("aria-expanded") === "true" && items[i + 1] && lvl(items[i + 1]!) > lvl(cur)) to(items[i + 1]);
+  } else if (e.key === "ArrowLeft") {
+    if (cur.getAttribute("aria-expanded") === "true" && cur.dataset.ws) {
+      e.preventDefault();
+      toggle(cur.dataset.ws, false);
+    } else for (let k = i - 1; k >= 0; k--) if (lvl(items[k]!) < lvl(cur)) return to(items[k]);
+  }
+}
+
 export function Sidebar({ path, onNavigate }: { path: string; onNavigate?: () => void }) {
-  const { me, spaces, favourites, openSearch } = useApp();
+  const { me, spaces, favourites, openSearch, here: hereFile, openTemplates, reload } = useApp();
+  const dialogs = useDialogs();
+  const toast = useToast();
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const nv = (to: string, label: string, icon: ReactNode, extra?: ReactNode) => <NavItem to={to} label={label} icon={icon} extra={extra} path={path} onNavigate={onNavigate} />;
   const signOut = async () => {
     await api.post("/auth/logout").catch(() => {});
     signOutTo();
   };
+  const onFile = path.startsWith("/c/");
+  const loc = onFile && hereFile ? (hereFile.folderId ? `/f/${hereFile.folderId}` : `/w/${hereFile.workspaceId}`) : null;
+  const within = (s: Space, p: string | null) => !!p && (p === `/w/${s.id}` || s.folders.some((f) => p === `/f/${f.id}`));
+  // Going somewhere opens its workspace in the tree, even one closed by hand.
+  const target = loc ?? path;
+  useEffect(() => {
+    const s = spaces.find((x) => x.folders.some((f) => target === `/f/${f.id}`));
+    if (s) setOpen((o) => (o[s.id] === false ? { ...o, [s.id]: true } : o));
+  }, [target, spaces]);
+  const visible = new Set(spaces.flatMap((s) => [`/w/${s.id}`, ...((open[s.id] ?? (within(s, path) || within(s, loc))) ? s.folders.map((f) => `/f/${f.id}`) : [])]));
+  const mine = [path, loc].find((p) => p && visible.has(p));
+  const here: Here = { path, loc, tab: mine ?? (spaces[0] ? `/w/${spaces[0].id}` : "") };
+  const newSpace = () =>
+    dialogs.ask({ title: "New workspace", sub: "A place for a team or a project, with its own folders and members.", label: "Name", ok: "Create", max: 80 }, async (name) => {
+      const r = await api.post<{ id: string }>("/workspaces", { name });
+      await reload();
+      go(`/w/${r.id}`);
+      onNavigate?.();
+      toast(`Workspace “${name}” created`);
+    });
+  const place = defaultPlace(spaces, path);
   return (
     <aside className="sb" aria-label="Sidebar">
       <div className="sb-top">
@@ -316,14 +401,27 @@ export function Sidebar({ path, onNavigate }: { path: string; onNavigate?: () =>
         {nv("/recent", "Recent", <Clock size={16} />)}
         {nv("/favourites", "Favourites", <Star size={16} />, favourites ? <span className="n">{favourites}</span> : null)}
         {nv("/shared", "Shared with me", <Users size={16} />)}
-        <div className="cap">Workspaces</div>
-        <div role="group" aria-label="Workspaces">
+        <div className="cap">
+          <span id="sb-ws">Workspaces</span>
+          {me.role !== "guest" && (
+            <button className="btn" aria-label="New workspace" onClick={newSpace}>
+              <Plus size={14} />
+            </button>
+          )}
+        </div>
+        <div role="tree" aria-labelledby="sb-ws" onKeyDown={(e) => treeKeys(e, (ws, o) => setOpen({ ...open, [ws]: o }))}>
           {spaces.map((s) => {
-            const isOpen = open[s.id] ?? (path === `/w/${s.id}` || s.folders.some((f) => path === `/f/${f.id}`));
-            return <SpaceNode key={s.id} s={s} path={path} isOpen={isOpen} onToggle={() => setOpen({ ...open, [s.id]: !isOpen })} onNavigate={onNavigate} />;
+            const isOpen = open[s.id] ?? (within(s, path) || within(s, loc));
+            return <SpaceNode key={s.id} s={s} here={here} isOpen={isOpen} onToggle={() => setOpen({ ...open, [s.id]: !isOpen })} onNavigate={onNavigate} />;
           })}
         </div>
         <div className="cap">More</div>
+        {me.role !== "guest" && place && (
+          <button className="nv" onClick={() => (openTemplates(place), onNavigate?.())}>
+            <LayoutTemplate size={16} />
+            <span className="l">Templates</span>
+          </button>
+        )}
         {nv("/trash", "Trash", <Trash2 size={16} />)}
         {(me.role === "owner" || me.role === "admin") && nv("/admin/members", "Members and teams", <Users size={16} />)}
         {(me.role === "owner" || me.role === "admin") && nv("/admin/settings", "Settings", <Settings2 size={16} />)}
@@ -482,10 +580,15 @@ export function FileList({ list, mode, onStar, after = () => {} }: { list: Card[
 
 /** Home, Recent, Favourites, Shared with me, a workspace or a folder. */
 export function Browse({ path }: { path: string }) {
-  const { me, spaces, recent, reload, openNew } = useApp();
+  const { me, spaces, recent, reload, openNew, openSearch } = useApp();
   const toast = useToast();
-  const [mode, setMode] = useState<"grid" | "list">(() => (localStorage.getItem("ws.mode") as "grid" | "list") || "grid");
-  const [list, setList] = useState<Card[] | null>(null);
+  const [mode, setMode] = useState<"grid" | "list">(() => (store.get("ws.mode") as "grid" | "list") || "grid");
+  // WSUX-16 (3a): Last edited, Name or Created; remembered on this device.
+  const [sort, setSort] = useState<string>(() => store.get("ws.sort") || "edited");
+  const [raw, setList] = useState<Card[] | null>(null);
+  const list = useMemo(() => (raw ? sortCards(raw, sort) : null), [raw, sort]);
+  const [favs, setFavs] = useState<Card[]>([]);
+  const phone = usePhone();
   const [ftype, setFtype] = useState<string>("");
   const ws = path.match(/^\/w\/([\w-]+)/)?.[1];
   const folder = path.match(/^\/f\/([\w-]+)/)?.[1];
@@ -515,7 +618,12 @@ export function Browse({ path }: { path: string }) {
   const acts = useActions();
   const place = space ? { workspaceId: space.id, folderId: folder } : defaultPlace(spaces, path);
   const emptyMenu = useContextMenu("New", () => acts.newItems(me.role === "guest" ? null : place));
-  useEffect(() => localStorage.setItem("ws.mode", mode), [mode]);
+  useEffect(() => store.set("ws.mode", mode), [mode]);
+  useEffect(() => store.set("ws.sort", sort), [sort]);
+  // The phone's Home (10a) lists favourites under Continue.
+  useEffect(() => {
+    if (path === "/" && phone) api.get<{ canvases: Card[] }>("/canvases?view=favourites").then((r) => setFavs(r.canvases), () => {});
+  }, [path, recent, phone]);
   const star = async (c: Card) => {
     await (c.star ? api.del(`/canvases/${c.id}/star`) : api.put(`/canvases/${c.id}/star`));
     await Promise.all([load(), reload()]);
@@ -533,7 +641,7 @@ export function Browse({ path }: { path: string }) {
   })();
   return (
     <>
-      <div className="mn-t">
+      <div className={`mn-t ${path === "/" ? "home-top" : ""}`}>
         <span className="crumbs">
           {folderObj && space && (
             <>
@@ -551,6 +659,10 @@ export function Browse({ path }: { path: string }) {
             Join workspace
           </button>
         )}
+        <a className="btn ic hide-s bell" href={link("/inbox")} onClick={(e) => onLink(e, "/inbox")} aria-label={`Notifications${me.unread ? `, ${me.unread} unread` : ""}`}>
+          <Bell size={16} />
+          {me.unread > 0 && <span className="dot" />}
+        </a>
         <button className="btn pri" onClick={() => openNew(space ? { workspaceId: space.id, folderId: folder } : undefined)} aria-haspopup="menu">
           <Plus size={16} />
           New
@@ -565,7 +677,10 @@ export function Browse({ path }: { path: string }) {
           if (me.role !== "guest" && place) emptyMenu.onContextMenu(e);
         }}
       >
-        {path === "/" && (me.role === "owner" || me.role === "admin") && <Checklist />}
+        {path === "/" && phone && <PhoneHome recent={recent} favs={favs} onSearch={openSearch} checklist={me.role === "owner" || me.role === "admin"} />}
+        {path === "/" && !phone && (me.role === "owner" || me.role === "admin") && <Checklist />}
+        {!(path === "/" && phone) && (
+        <div className="contents">
         {path === "/" && (
           <>
             <div className="mn-h" style={{ marginBottom: ".625rem" }}>
@@ -598,7 +713,7 @@ export function Browse({ path }: { path: string }) {
         {path !== "/" && (
           <div className="mn-h">
             <h2>{title}</h2>
-            {view === "favourites" && <span className="hint">Starred files, in the order you starred them.</span>}
+            {view === "favourites" && <span className="hint">Files you starred. They are also in the sidebar's count.</span>}
             {space?.description && <span className="hint">{space.description}</span>}
           </div>
         )}
@@ -628,6 +743,11 @@ export function Browse({ path }: { path: string }) {
               </option>
             ))}
           </select>
+          <select className="rsel gh" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <option value="edited">Last edited</option>
+            <option value="name">Name</option>
+            <option value="created">Created</option>
+          </select>
           <span className="seg" role="group" aria-label="Layout">
             <button aria-pressed={mode === "grid"} onClick={() => setMode("grid")}>
               <LayoutGrid size={14} /> Grid
@@ -653,8 +773,99 @@ export function Browse({ path }: { path: string }) {
             </button>
           </Empty>
         )}
+        </div>
+        )}
       </div>
     </>
+  );
+}
+
+/** localStorage, which can throw (private windows, blocked storage). */
+const store = {
+  get: (k: string) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set: (k: string, v: string) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* not remembered */
+    }
+  },
+};
+
+export function sortCards(l: Card[], by: string): Card[] {
+  const out = [...l];
+  if (by === "name") out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
+  else if (by === "created") out.sort((a, b) => (b.createdAt ?? b.updatedAt) - (a.createdAt ?? a.updatedAt));
+  else out.sort((a, b) => b.updatedAt - a.updatedAt);
+  return out;
+}
+
+function PhoneRow({ c, sub }: { c: Card; sub: string }) {
+  const acts = useActions();
+  const cm = useContextMenu(c.name, () => acts.fileItems(c));
+  return (
+    <a className="ph-row" href={link(`/c/${c.id}`)} onClick={(e) => onLink(e, `/c/${c.id}`)} {...cm}>
+      <TypeTile type={c.type} size="lg" />
+      <span className="m">
+        <b>{c.name}</b>
+        <small>{sub}</small>
+      </span>
+    </a>
+  );
+}
+
+/** Home on the phone (10a): search, Continue as a row, then Favourites and Recent as lists. */
+function PhoneHome({ recent, favs, onSearch, checklist }: { recent: Card[]; favs: Card[]; onSearch: () => void; checklist: boolean }) {
+  return (
+    <div className="ph-home">
+      <button className="ph-search" onClick={onSearch}>
+        <Search size={16} />
+        Search files
+      </button>
+      {checklist && <Checklist />}
+      {recent.length > 0 && (
+        <section>
+          <h3 className="cap">Continue</h3>
+          <div className="ph-cont">
+            {recent.slice(0, 6).map((c) => (
+              <a className="cc" key={c.id} href={link(`/c/${c.id}`)} onClick={(e) => onLink(e, `/c/${c.id}`)}>
+                <TypeTile type={c.type} />
+                <span className="m">
+                  <b>{c.name}</b>
+                  <small>{ago(c.updatedAt)}</small>
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+      <section>
+        <h3 className="cap">Favourites</h3>
+        {favs.length ? (
+          <div className="ph-list ph-fav">
+            {favs.map((c) => (
+              <PhoneRow key={c.id} c={c} sub={where(c)} />
+            ))}
+          </div>
+        ) : (
+          <p className="hint ph-empty">Star a file to keep it here.</p>
+        )}
+      </section>
+      <section>
+        <h3 className="cap">Recent</h3>
+        <div className="ph-list">
+          {recent.slice(0, 8).map((c) => (
+            <PhoneRow key={c.id} c={c} sub={`${c.updatedBy ? `${c.updatedBy.split(" ")[0]} · ` : ""}${ago(c.updatedAt)}`} />
+          ))}
+        </div>
+      </section>
+    </div>
   );
 }
 

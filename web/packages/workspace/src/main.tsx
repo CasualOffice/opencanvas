@@ -30,7 +30,10 @@ function Shell({ me, path, onSignedOut }: { me: Me; path: string; onSignedOut: (
   const [sbHidden, setSbHidden] = useState(false);
   // WSUX-10 (13c): a spreadsheet opens with the sidebar collapsed; leaving it puts it back.
   const autoHid = useRef<{ id: string; prev: boolean } | null>(null);
-  const onFileType = useCallback((id: string, type: string) => {
+  const gAt = useRef(0);
+  const [here, setHere] = useState<{ workspaceId: string; folderId: string | null } | null>(null);
+  const onFileType = useCallback((id: string, type: string, place?: { workspaceId: string; folderId: string | null }) => {
+    if (place) setHere(place);
     if (type !== "spreadsheet" || autoHid.current?.id === id) return;
     setSbHidden((prev) => ((autoHid.current = { id, prev }), true));
   }, []);
@@ -80,7 +83,29 @@ function Shell({ me, path, onSignedOut }: { me: Me; path: string; onSignedOut: (
         e.preventDefault();
         setSbHidden((h) => !h);
       }
-      if (!typing && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === "c" && !path.startsWith("/c/")) {
+      // Single keys (12) only when nothing is being typed and no dialog or menu is open.
+      if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("[role=dialog],[role=menu]")) return;
+      const k = e.key.toLowerCase();
+      if (gAt.current && Date.now() - gAt.current < 1200) {
+        gAt.current = 0;
+        const to = { h: "/", r: "/recent", f: "/favourites", t: "/trash" }[k];
+        if (to) {
+          e.preventDefault();
+          go(to);
+        }
+        return;
+      }
+      if (k === "g" && !e.shiftKey) return void (gAt.current = Date.now());
+      if (k === "s" && !e.shiftKey) {
+        // S on a focused card or row stars it.
+        const star = (e.target as HTMLElement)?.closest?.(".card, tr.rw")?.querySelector<HTMLButtonElement>("button.star");
+        if (star) {
+          e.preventDefault();
+          star.click();
+        }
+        return;
+      }
+      if (k === "c" && !e.shiftKey && !path.startsWith("/c/")) {
         const p = defaultPlace(home.spaces, path);
         if (p) setTplAt(p);
       }
@@ -88,7 +113,7 @@ function Shell({ me, path, onSignedOut }: { me: Me; path: string; onSignedOut: (
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [home.spaces, path]);
-  const data: AppData = { me: meNow, spaces: home.spaces, recent: home.recent, favourites: home.favourites, reload, openSearch: () => setSearch(true), openNew, openTemplates: setTplAt, openShare: setShareOf };
+  const data: AppData = { me: meNow, spaces: home.spaces, recent: home.recent, favourites: home.favourites, reload, openSearch: () => setSearch(true), openNew, openTemplates: setTplAt, openShare: setShareOf, here };
   const file = path.match(/^\/c\/([\w-]+)/)?.[1];
   let main: React.ReactNode;
   if (file) main = <FilePage id={file} onToggleSidebar={() => setSbHidden((h) => !h)} onType={onFileType} />;

@@ -64,7 +64,7 @@ test("opens signed in to Acme, with the demo banner and the sample workspaces", 
 
 test("New spreadsheet opens an empty grid in app mode, and a cell takes typing", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "New" }).first().click();
+  await page.getByRole("button", { name: "New", exact: true }).first().click();
   await page.getByRole("menu", { name: "New" }).getByRole("menuitem", { name: /^Spreadsheet/ }).click();
   await expect(page.locator(".file-page .cv-t .cname")).toHaveText("Untitled spreadsheet");
   const ed = page.frameLocator("iframe.editor-frame");
@@ -136,7 +136,7 @@ test("WSUX-01: the source never calls prompt, confirm or alert", () => {
 test("WSUX-01: New folder, Rename and Move to Trash use in-app dialogs, with inline validation and Undo", async ({ page }) => {
   await noBrowserDialogs(page);
   await open(page);
-  await page.getByRole("button", { name: "New" }).first().click();
+  await page.getByRole("button", { name: "New", exact: true }).first().click();
   await page.getByRole("menu", { name: "New" }).getByRole("menuitem", { name: "Folder" }).click();
   const nf = page.getByRole("dialog", { name: "New folder" });
   await expect(nf).toBeVisible();
@@ -216,15 +216,16 @@ test("WSUX-02: right-click a file card, a folder, a workspace, a sidebar item an
   await expect(budget).toContainText("General › Design");
 
   // A folder in the sidebar.
-  await page.locator(".sb").getByRole("button", { name: "Expand General" }).click();
-  await page.locator(".sb").getByRole("link", { name: "Planning" }).click({ button: "right" });
+  await page.locator(".sb").getByRole("treeitem", { name: "General" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.locator(".sb").getByRole("treeitem", { name: "Planning" }).click({ button: "right" });
   const fm = page.getByRole("menu", { name: "Planning" });
   await expect(fm.getByRole("menuitem", { name: "Rename" })).toBeVisible();
   await expect(fm.getByRole("menuitem", { name: "Move to Trash" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // A workspace and a plain sidebar item.
-  await page.locator(".sb").getByRole("link", { name: "Welcome" }).click({ button: "right" });
+  await page.locator(".sb").getByRole("treeitem", { name: "Welcome" }).click({ button: "right" });
   await expect(page.getByRole("menu", { name: "Welcome" }).getByRole("menuitem", { name: "New folder" })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.locator(".sb").getByRole("link", { name: "Recent" }).click({ button: "right" });
@@ -355,4 +356,84 @@ test("WSUX-14: opening a file does not mark it as edited", async ({ page }) => {
   await expect(page.locator(".file-page .cv-t .cname")).toHaveText("Launch plan board");
   await page.locator(".sb").getByRole("link", { name: "Home" }).click();
   await expect(page.locator(".cg .card").filter({ hasText: "Launch plan board" })).toContainText("Ravi");
+});
+
+// Batch 3 (docs/43): Home, the sidebar and the keyboard against 3a, 10a and 12.
+test("WSUX-09: phone Home is 10a: search field, Continue row, Favourites and Recent, no second bar", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/workspace-demo/#/`);
+  const home = page.locator(".ph-home");
+  await expect(home).toBeVisible();
+  await expect(page.locator(".mn-t")).toBeHidden();
+  await expect(home.getByRole("button", { name: "Search files" })).toBeVisible();
+  await expect(home.getByRole("heading", { name: "Continue" })).toBeVisible();
+  await expect(home.getByRole("heading", { name: "Favourites" })).toBeVisible();
+  await expect(home.locator(".ph-fav").getByRole("link", { name: /Sprint 42 planning/ })).toBeVisible();
+  await expect(home.getByRole("heading", { name: "Recent" })).toBeVisible();
+  // The checklist's close button sits in its top row.
+  const chk = (await page.locator(".chkl").boundingBox())!;
+  const x = (await page.getByRole("button", { name: "Dismiss checklist" }).boundingBox())!;
+  expect(x.y - chk.y).toBeLessThan(40);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await home.getByRole("button", { name: "Search files" }).click();
+  await expect(page.getByRole("combobox", { name: "Search files" })).toBeFocused();
+  await ctx.close();
+});
+
+test("WSUX-15: the sidebar makes a new workspace and opens templates", async ({ page }) => {
+  await open(page);
+  await page.locator(".sb").getByRole("button", { name: "New workspace" }).click();
+  const d = page.getByRole("dialog", { name: "New workspace" });
+  await d.getByRole("textbox", { name: "Name" }).fill("Marketing");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".sb").getByRole("treeitem", { name: "Marketing" })).toBeVisible();
+  await expect(page.locator(".mn-t .cname")).toHaveText("Marketing");
+  await page.locator(".sb").getByRole("button", { name: "Templates" }).click();
+  await expect(page.getByRole("dialog", { name: "New from a template" })).toBeVisible();
+});
+
+test("WSUX-16, WSUX-17: Home sorts by name and has the notifications bell", async ({ page }) => {
+  await open(page);
+  await expect(page.locator(".mn-t").getByRole("link", { name: /Notifications/ })).toBeVisible();
+  await page.getByLabel("Sort").selectOption("name");
+  await expect(page.locator(".cg .card .card-b b > span:last-child")).toHaveText(["Launch budget", "Launch plan board", "Product backlog", "Sprint 42 planning"]);
+  await page.getByLabel("Sort").selectOption("created");
+  await expect(page.locator(".cg .card")).toHaveCount(4);
+});
+
+test("WSUX-18: the sidebar is an ARIA tree with arrow keys, and shows the open file's folder", async ({ page }) => {
+  await open(page);
+  const tree = page.getByRole("tree", { name: "Workspaces" });
+  const general = tree.getByRole("treeitem", { name: "General" });
+  await general.focus();
+  await expect(general).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("ArrowRight");
+  await expect(general).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(tree.getByRole("treeitem", { name: "Planning" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(general).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(general).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("ArrowDown");
+  await expect(tree.getByRole("treeitem", { name: "Welcome" })).toBeFocused();
+  await page.goto(`${BASE}/workspace-demo/#/c/c_board`);
+  await expect(page.locator(".file-page .cv-t .cname")).toHaveText("Launch plan board");
+  await expect(tree.getByRole("treeitem", { name: "Design" })).toHaveAttribute("aria-current", "location");
+});
+
+test("WSUX-19: G then F goes to Favourites; S stars the focused card", async ({ page }) => {
+  await open(page);
+  await page.locator(".mn-h h2").click();
+  await page.keyboard.press("g");
+  await page.keyboard.press("f");
+  await expect(page.getByRole("heading", { name: "Favourites", level: 2 })).toBeVisible();
+  await page.keyboard.press("g");
+  await page.keyboard.press("h");
+  await expect(page.locator(".mn-t .cname")).toHaveText("Home");
+  const card = page.locator(".cg .card").filter({ hasText: "Launch budget" });
+  await card.locator("a.card-a").focus();
+  await page.keyboard.press("s");
+  await expect(card.getByRole("button", { name: "Favourite" })).toHaveAttribute("aria-pressed", "true");
 });

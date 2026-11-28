@@ -76,6 +76,14 @@ Each fix has a test that was seen failing first: Playwright in `e2e/specs/ws-dem
   whichever reads better. A spreadsheet hides the sidebar until you leave it (⌘\ shows it). Starred stars are filled
   (the rule now targets Lucide's `svg`). Demo: Settings › Backups has its SQLite page, and opening a file no longer marks
   it edited. Tests: `WSUX-03` … `WSUX-14` in ws-demo.spec.ts.
+- **WSUX-09, 15, 16, 17, 18, 19, 33** (batch 3). Phone Home is 10a: no second bar, a search field, the checklist with
+  its close button in the top row, Continue as a row that scrolls sideways, then Favourites and Recent as lists (rendered
+  only on phones, so the page has one copy of each file). The sidebar has New workspace (a dialog; `POST /workspaces`)
+  and Templates. Home has the bell and Sort (Last edited, Name, Created; the server's cards now carry `createdAt`).
+  The workspaces are an ARIA tree with one tab stop: Up, Down, Home, End, Right opens or goes in, Left closes or goes up;
+  the chevrons and ⋯ there are for the mouse. An open file marks its folder (`aria-current="location"`) and opens its
+  workspace. G then H / R / F / T and S on a card work, and single-key shortcuts stay off while a dialog or menu is open
+  (C used to open the template dialog from a menu's type-ahead). Favourites' hint matches its order.
 
 ## 3. For the owner
 
