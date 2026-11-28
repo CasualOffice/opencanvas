@@ -2,9 +2,10 @@
 // Copyright 2026 CasualOffice
 
 //! Passkeys (WS-06, docs/40 §4.2): WebAuthn registration and sign-in, usable as someone's only
-//! sign-in. Discoverable credentials, `none` attestation, ES256 (P-256) signatures checked with
-//! the RustCrypto `p256` crate. The protocol parsing (client data, authenticator data, the small
-//! CBOR subset WebAuthn uses) is here; the cryptography is not.
+//! sign-in. Discoverable credentials, `none` attestation; ES256 (P-256), EdDSA (Ed25519) and
+//! RS256 (older Windows Hello) signatures, checked with the RustCrypto `p256`, `rsa` and
+//! `ed25519-dalek` crates. The protocol parsing (client data, authenticator data, the small CBOR
+//! subset WebAuthn uses) is here; the cryptography is not.
 
 use base64::Engine;
 use sha2::{Digest, Sha256};
@@ -188,6 +189,97 @@ pub fn es256_verify(
     key.verify(&msg, &sig).is_ok()
 }
 
+/// COSE algorithm ids we offer (`pubKeyCredParams`), most preferred first: ES256, EdDSA, RS256.
+pub const ALGS: [i64; 3] = [-7, -8, -257];
+
+/// An RS256 COSE key (kty 3, alg -257): modulus `n` (-1) and exponent `e` (-2), 2048 to
+/// 4096 bits.
+fn rs256_public(cose: &Cbor) -> Option<rsa::PublicKey> {
+    if cose.get(&Cbor::Int(1))? != &Cbor::Int(3) || cose.get(&Cbor::Int(3))? != &Cbor::Int(-257) {
+        return None;
+    }
+    let n = cose.get(&Cbor::Int(-1))?.bytes()?;
+    let e = cose.get(&Cbor::Int(-2))?.bytes()?;
+    if n.len() > 512 || e.is_empty() || e.len() > 8 {
+        return None;
+    }
+    rsa::PublicKey::new_with_size_limits(
+        rsa::BoxedUint::from_be_slice_vartime(n),
+        rsa::BoxedUint::from_be_slice_vartime(e),
+        2048..=4096,
+    )
+    .ok()
+}
+
+/// An EdDSA COSE key (kty 1 OKP, alg -8, crv 6 Ed25519): the 32-byte point `x` (-2).
+fn ed25519_public(cose: &Cbor) -> Option<[u8; 32]> {
+    if cose.get(&Cbor::Int(1))? != &Cbor::Int(1)
+        || cose.get(&Cbor::Int(3))? != &Cbor::Int(-8)
+        || cose.get(&Cbor::Int(-1))? != &Cbor::Int(6)
+    {
+        return None;
+    }
+    let x: [u8; 32] = cose.get(&Cbor::Int(-2))?.bytes()?.try_into().ok()?;
+    ed25519_dalek::VerifyingKey::from_bytes(&x).ok()?;
+    Some(x)
+}
+
+/// A credential's COSE key in the form we store: ES256 as the hex SEC1 point (as before),
+/// `rs256:<n hex>:<e hex>`, or `ed25519:<x hex>`.
+pub fn public_key(cose: &Cbor) -> Option<String> {
+    use rsa::traits::PublicKeyParts;
+    if let Some(k) = es256_public(cose) {
+        return Some(hex::encode(k));
+    }
+    if let Some(k) = rs256_public(cose) {
+        return Some(format!(
+            "rs256:{}:{}",
+            hex::encode(k.n_bytes()),
+            hex::encode(k.e_bytes())
+        ));
+    }
+    ed25519_public(cose).map(|x| format!("ed25519:{}", hex::encode(x)))
+}
+
+/// Checks an assertion signature over `authenticatorData || SHA-256(clientDataJSON)` with a
+/// stored key of any supported algorithm.
+pub fn verify(stored: &str, auth_data: &[u8], client_data: &[u8], sig: &[u8]) -> bool {
+    let mut msg = auth_data.to_vec();
+    msg.extend_from_slice(&Sha256::digest(client_data));
+    if let Some(rest) = stored.strip_prefix("rs256:") {
+        let Some((n, e)) = rest.split_once(':') else {
+            return false;
+        };
+        let (Ok(n), Ok(e)) = (hex::decode(n), hex::decode(e)) else {
+            return false;
+        };
+        let Ok(key) = rsa::PublicKey::new_with_size_limits(
+            rsa::BoxedUint::from_be_slice_vartime(&n),
+            rsa::BoxedUint::from_be_slice_vartime(&e),
+            2048..=4096,
+        ) else {
+            return false;
+        };
+        return key.pkcs1v15_verify::<rsa::sha2::Sha256>(&msg, sig).is_ok();
+    }
+    if let Some(x) = stored.strip_prefix("ed25519:") {
+        let Some(x) = hex::decode(x)
+            .ok()
+            .and_then(|x| <[u8; 32]>::try_from(x).ok())
+        else {
+            return false;
+        };
+        let Ok(key) = ed25519_dalek::VerifyingKey::from_bytes(&x) else {
+            return false;
+        };
+        let Ok(sig) = ed25519_dalek::Signature::from_slice(sig) else {
+            return false;
+        };
+        return key.verify_strict(&msg, &sig).is_ok();
+    }
+    hex::decode(stored).is_ok_and(|k| es256_verify(&k, auth_data, client_data, sig))
+}
+
 /// What `clientDataJSON` must say: the ceremony, our challenge and our origin.
 pub fn check_client_data(
     raw: &[u8],
@@ -345,7 +437,7 @@ async fn register_options(
         "challenge": challenge,
         "rp": {"id": rp_id, "name": s.org_name},
         "user": {"id": b64(me.id.as_bytes()), "name": me.email, "displayName": me.name},
-        "pubKeyCredParams": [{"type": "public-key", "alg": -7}],
+        "pubKeyCredParams": ALGS.iter().map(|a| json!({"type": "public-key", "alg": a})).collect::<Vec<_>>(),
         "authenticatorSelection": {"residentKey": "required", "userVerification": "preferred"},
         "excludeCredentials": existing.iter().map(|id| json!({"type": "public-key", "id": id})).collect::<Vec<_>>(),
         "attestation": "none",
@@ -399,14 +491,14 @@ async fn register(
     if unb64(&c.id).as_deref() != Some(id.as_slice()) {
         return Err(bad("Credential mismatch"));
     }
-    let public = es256_public(&key).ok_or(bad(
-        "This kind of passkey isn't supported yet (ES256 only).",
+    let public = public_key(&key).ok_or(bad(
+        "This kind of passkey isn't supported (ES256, RS256 or EdDSA keys only).",
     ))?;
     let name = crate::util::clean_name(c.name.as_deref().unwrap_or("Passkey"), 60);
     sqlx::query("INSERT INTO passkeys (id, user_id, public_key, sign_count, name, created_at) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(b64(&id))
         .bind(&me.id)
-        .bind(hex::encode(&public))
+        .bind(&public)
         .bind(ad.sign_count as i64)
         .bind(if name.is_empty() { "Passkey".to_string() } else { name })
         .bind(now_ms())
@@ -464,8 +556,8 @@ async fn login(State(ws): State<Ws>, req: axum::extract::Request) -> ApiResult<R
         let ad_raw = unb64(c.response.authenticator_data.as_deref().unwrap_or("")).ok_or_else(no)?;
         let sig = unb64(c.response.signature.as_deref().unwrap_or("")).ok_or_else(no)?;
         let ad = auth_data(&ad_raw).ok_or_else(no)?;
-        let public = hex::decode(row.try_get::<String, _>(1)?).map_err(|_| no())?;
-        if ad.rp_id_hash != rp_id_hash(&rp_id) || ad.flags & 0x01 == 0 || !es256_verify(&public, &ad_raw, &cd, &sig) {
+        let public: String = row.try_get(1)?;
+        if ad.rp_id_hash != rp_id_hash(&rp_id) || ad.flags & 0x01 == 0 || !verify(&public, &ad_raw, &cd, &sig) {
             return Err(no());
         }
         let old: i64 = row.try_get(2)?;
@@ -540,11 +632,21 @@ pub mod testkit {
     use super::*;
     use p256::ecdsa::signature::Signer;
 
+    /// The software key: ES256 (most authenticators), RS256 (older Windows Hello) or EdDSA.
+    pub enum Key {
+        Es256(p256::ecdsa::SigningKey),
+        Rs256(Box<rsa::PrivateKey>),
+        Ed25519(ed25519_dalek::SigningKey),
+    }
+
     pub struct Authenticator {
-        pub key: p256::ecdsa::SigningKey,
+        pub key: Key,
         pub id: Vec<u8>,
         pub count: u32,
     }
+
+    /// A fixed 2048-bit test key (generating one in a debug build takes seconds).
+    const RSA_PEM: &str = include_str!("../../oc-server/tests/keys/rsa.pem");
 
     fn cbor_head(major: u8, n: usize, out: &mut Vec<u8>) {
         if n < 24 {
@@ -580,32 +682,92 @@ pub mod testkit {
     }
 
     impl Authenticator {
+        /// An ES256 authenticator.
         pub fn new() -> Self {
             let mut seed = [0u8; 32];
             seed.copy_from_slice(&crate::util::random_bytes(32));
             seed[0] |= 1;
+            Self::with(Key::Es256(
+                p256::ecdsa::SigningKey::from_slice(&seed).unwrap(),
+            ))
+        }
+        /// An RS256 authenticator (PKCS#1 v1.5 with SHA-256, like older Windows Hello).
+        pub fn rs256() -> Self {
+            use rsa::pkcs8::DecodePrivateKey;
+            Self::with(Key::Rs256(Box::new(
+                rsa::PrivateKey::from_pkcs8_pem(RSA_PEM).unwrap(),
+            )))
+        }
+        /// An EdDSA (Ed25519) authenticator.
+        pub fn ed25519() -> Self {
+            let mut seed = [0u8; 32];
+            seed.copy_from_slice(&crate::util::random_bytes(32));
+            Self::with(Key::Ed25519(ed25519_dalek::SigningKey::from_bytes(&seed)))
+        }
+        fn with(key: Key) -> Self {
             Self {
-                key: p256::ecdsa::SigningKey::from_slice(&seed).unwrap(),
+                key,
                 id: crate::util::random_bytes(16),
                 count: 0,
             }
         }
         fn cose(&self) -> Vec<u8> {
-            let p = self.key.verifying_key().to_sec1_point(false);
-            let p = p.as_bytes();
             let mut o = Vec::new();
-            cbor_head(5, 5, &mut o);
-            int(1, &mut o);
-            int(2, &mut o);
-            int(3, &mut o);
-            int(-7, &mut o);
-            int(-1, &mut o);
-            int(1, &mut o);
-            int(-2, &mut o);
-            bytes(&p[1..33], &mut o);
-            int(-3, &mut o);
-            bytes(&p[33..65], &mut o);
+            match &self.key {
+                Key::Es256(k) => {
+                    let p = k.verifying_key().to_sec1_point(false);
+                    let p = p.as_bytes();
+                    cbor_head(5, 5, &mut o);
+                    int(1, &mut o);
+                    int(2, &mut o);
+                    int(3, &mut o);
+                    int(-7, &mut o);
+                    int(-1, &mut o);
+                    int(1, &mut o);
+                    int(-2, &mut o);
+                    bytes(&p[1..33], &mut o);
+                    int(-3, &mut o);
+                    bytes(&p[33..65], &mut o);
+                }
+                Key::Rs256(k) => {
+                    use rsa::traits::PublicKeyParts;
+                    cbor_head(5, 4, &mut o);
+                    int(1, &mut o);
+                    int(3, &mut o);
+                    int(3, &mut o);
+                    int(-257, &mut o);
+                    int(-1, &mut o);
+                    bytes(&k.n_bytes(), &mut o);
+                    int(-2, &mut o);
+                    bytes(&k.e_bytes(), &mut o);
+                }
+                Key::Ed25519(k) => {
+                    cbor_head(5, 4, &mut o);
+                    int(1, &mut o);
+                    int(1, &mut o);
+                    int(3, &mut o);
+                    int(-8, &mut o);
+                    int(-1, &mut o);
+                    int(6, &mut o);
+                    int(-2, &mut o);
+                    bytes(k.verifying_key().as_bytes(), &mut o);
+                }
+            }
             o
+        }
+        /// Signs `authenticatorData || SHA-256(clientDataJSON)` with the key's algorithm.
+        pub fn sign(&self, msg: &[u8]) -> Vec<u8> {
+            match &self.key {
+                Key::Es256(k) => {
+                    let sig: p256::ecdsa::Signature = k.sign(msg);
+                    sig.to_der().as_bytes().to_vec()
+                }
+                Key::Rs256(k) => k.pkcs1v15_sign::<rsa::sha2::Sha256>(msg).unwrap(),
+                Key::Ed25519(k) => {
+                    use ed25519_dalek::Signer as _;
+                    k.sign(msg).to_bytes().to_vec()
+                }
+            }
         }
         pub fn client_data(kind: &str, challenge: &str, origin: &str) -> Vec<u8> {
             serde_json::json!({"type": kind, "challenge": challenge, "origin": origin, "crossOrigin": false}).to_string().into_bytes()
@@ -643,8 +805,7 @@ pub mod testkit {
             let cd = Self::client_data("webauthn.get", challenge, origin);
             let mut msg = ad.clone();
             msg.extend_from_slice(&Sha256::digest(&cd));
-            let sig: p256::ecdsa::Signature = self.key.sign(&msg);
-            (cd, ad, sig.to_der().as_bytes().to_vec())
+            (cd, ad, self.sign(&msg))
         }
     }
 }
@@ -709,6 +870,51 @@ mod tests {
         bad[33] ^= 1;
         assert!(!es256_verify(&public, &bad, &cd, &sig));
         assert!(!es256_verify(&public, &adata, b"{}", &sig));
+    }
+
+    #[test]
+    fn rs256_and_eddsa_keys_verify_and_tampering_fails() {
+        for mut a in [
+            testkit::Authenticator::rs256(),
+            testkit::Authenticator::ed25519(),
+            testkit::Authenticator::new(),
+        ] {
+            let ch = b64(&crate::util::random_bytes(32));
+            let (_, att) = a.create("acme.example", &ch, "https://acme.example");
+            let (obj, _) = cbor(&att).unwrap();
+            let ad = auth_data(
+                obj.get(&Cbor::Text("authData".into()))
+                    .unwrap()
+                    .bytes()
+                    .unwrap(),
+            )
+            .unwrap();
+            let (_, key) = ad.credential.unwrap();
+            let stored = public_key(&key).expect("a supported key");
+            let (cd, adata, sig) = a.get("acme.example", &ch, "https://acme.example");
+            assert!(verify(&stored, &adata, &cd, &sig), "{stored}");
+            let mut bad = sig.clone();
+            let last = bad.len() - 1;
+            bad[last] ^= 1;
+            assert!(!verify(&stored, &adata, &cd, &bad), "{stored}");
+            assert!(!verify(&stored, &adata, b"{}", &sig), "{stored}");
+        }
+        // An RSA key below 2048 bits, another curve and an unknown algorithm are refused.
+        let small = Cbor::Map(vec![
+            (Cbor::Int(1), Cbor::Int(3)),
+            (Cbor::Int(3), Cbor::Int(-257)),
+            (Cbor::Int(-1), Cbor::Bytes(vec![0xc1; 128])),
+            (Cbor::Int(-2), Cbor::Bytes(vec![1, 0, 1])),
+        ]);
+        assert!(public_key(&small).is_none());
+        let ed448 = Cbor::Map(vec![
+            (Cbor::Int(1), Cbor::Int(1)),
+            (Cbor::Int(3), Cbor::Int(-8)),
+            (Cbor::Int(-1), Cbor::Int(7)),
+            (Cbor::Int(-2), Cbor::Bytes(vec![9; 57])),
+        ]);
+        assert!(public_key(&ed448).is_none());
+        assert!(public_key(&Cbor::Map(vec![(Cbor::Int(3), Cbor::Int(-35))])).is_none());
     }
 
     #[test]
@@ -888,6 +1094,62 @@ mod flow_tests {
         let reg = json!({"id": b64(&b.id), "response": {"clientDataJSON": b64(&cd), "attestationObject": b64(&att)}});
         let (st, _, _) = call(&app, "POST", "/api/ws/passkeys/register", Some(&lena), reg).await;
         assert_eq!(st, 200);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn rs256_and_eddsa_passkeys_register_and_sign_in() {
+        let dir = std::env::temp_dir().join(format!("ws-pk-{}", crate::util::token(6)));
+        let ws = crate::WsState::new(
+            crate::config::WsConfig::for_tests(&dir),
+            crate::secrets::Secrets::for_tests(),
+        )
+        .await
+        .unwrap();
+        let app = crate::router(ws);
+        let setup = json!({"orgName": "Acme", "adminName": "Priya", "adminEmail": "priya@acme.example", "adminPassword": "plum orbit lantern", "workspaceName": "Product", "sample": false});
+        let (_, _, owner) = call(&app, "POST", "/api/ws/setup", None, setup).await;
+        let owner = owner.unwrap();
+        for (mut a, alg) in [
+            (Authenticator::rs256(), -257),
+            (Authenticator::ed25519(), -8),
+        ] {
+            let (_, opts, _) = call(
+                &app,
+                "POST",
+                "/api/ws/passkeys/register/options",
+                Some(&owner),
+                json!({}),
+            )
+            .await;
+            let algs: Vec<i64> = opts["publicKey"]["pubKeyCredParams"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p["alg"].as_i64().unwrap())
+                .collect();
+            assert!(algs.contains(&alg), "{algs:?}");
+            let ch = opts["publicKey"]["challenge"].as_str().unwrap().to_string();
+            let (cd, att) = a.create("localhost", &ch, ORIGIN);
+            let reg = json!({"id": b64(&a.id), "response": {"clientDataJSON": b64(&cd), "attestationObject": b64(&att)}});
+            let (st, r, _) =
+                call(&app, "POST", "/api/ws/passkeys/register", Some(&owner), reg).await;
+            assert_eq!(st, 200, "alg {alg}: {r}");
+            let (_, o, _) = call(
+                &app,
+                "POST",
+                "/api/ws/passkeys/login/options",
+                None,
+                json!({}),
+            )
+            .await;
+            let ch = o["publicKey"]["challenge"].as_str().unwrap().to_string();
+            let (cd, ad, sig) = a.get("localhost", &ch, ORIGIN);
+            let body = json!({"id": b64(&a.id), "response": {"clientDataJSON": b64(&cd), "authenticatorData": b64(&ad), "signature": b64(&sig)}});
+            let (st, r, cookie) = call(&app, "POST", "/api/ws/passkeys/login", None, body).await;
+            assert_eq!(st, 200, "alg {alg}: {r}");
+            assert!(cookie.is_some());
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -730,6 +730,7 @@ async fn principal_exists(ws: &Ws, kind: &str, pid: &str) -> ApiResult<bool> {
 
 async fn set_share(
     ws: &Ws,
+    by: &Me,
     object_kind: &str,
     object_id: &str,
     b: &ShareBody,
@@ -765,10 +766,45 @@ async fn set_share(
                 .bind(now_ms())
                 .execute(&ws.db.pool)
                 .await;
+            if b.principal_id != by.id {
+                share_notice(ws, by, object_kind, object_id, &b.principal_id, r).await;
+            }
         }
     }
     model::propagate(ws, before, &affected).await?;
     Ok(())
+}
+
+/// E-mails a share notice (WS-08) in the background when SMTP is on.
+async fn share_notice(ws: &Ws, by: &Me, kind: &str, object: &str, user: &str, role: Role) {
+    let sql = if kind == "canvas" {
+        "SELECT name FROM canvases WHERE id = ?"
+    } else {
+        "SELECT name FROM folders WHERE id = ?"
+    };
+    let name: Option<String> = sqlx::query_scalar(sql)
+        .bind(object)
+        .fetch_optional(&ws.db.pool)
+        .await
+        .ok()
+        .flatten();
+    let to: Option<String> =
+        sqlx::query_scalar("SELECT email FROM users WHERE id = ? AND status = 'active'")
+            .bind(user)
+            .fetch_optional(&ws.db.pool)
+            .await
+            .ok()
+            .flatten();
+    let (Some(name), Some(to)) = (name, to) else {
+        return;
+    };
+    let path = if kind == "canvas" { "c" } else { "f" };
+    let url = format!("{}/ws/{path}/{object}", ws.public_base().await);
+    let org = crate::mail::org(ws).await;
+    crate::mail::spawn(
+        ws.clone(),
+        crate::mail::shared(&org, &by.name, &name, role.as_str(), &to, &url),
+    );
 }
 
 async fn set_canvas_share(
@@ -793,7 +829,7 @@ async fn set_canvas_share(
             ));
         }
     }
-    set_share(&ws, "canvas", &cid, &b, vec![cid.clone()]).await?;
+    set_share(&ws, &me, "canvas", &cid, &b, vec![cid.clone()]).await?;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -1394,7 +1430,7 @@ async fn set_folder_share(
         return Err(ApiError::not_found());
     }
     let affected = s.canvases_under_folder(&fid);
-    set_share(&ws, "folder", &fid, &b, affected).await?;
+    set_share(&ws, &me, "folder", &fid, &b, affected).await?;
     Ok(Json(json!({"ok": true})))
 }
 

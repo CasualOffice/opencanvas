@@ -149,9 +149,9 @@ export function ShareDialog({ file, onClose }: { file: Card; onClose: () => void
     const email = q.trim();
     if (!email.includes("@")) return;
     try {
-      const r = await api.post<{ url: string }>("/invites", { kind: "canvas", targetId: file.id, role, email });
+      const r = await api.post<{ url: string; emailed: boolean; emailError?: string }>("/invites", { kind: "canvas", targetId: file.id, role, email });
       await navigator.clipboard?.writeText(r.url).catch(() => {});
-      toast(`Invite link for ${email} copied. Send it any way you like.`);
+      toast(r.emailed ? `Invite e-mailed to ${email}. The link is copied too.` : r.emailError ? `E-mail not sent (${r.emailError}). The invite link is copied: send it any way you like.` : `Invite link for ${email} copied. Send it any way you like.`);
       setQ("");
     } catch (e) {
       toast((e as Error).message);

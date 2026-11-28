@@ -5,8 +5,13 @@
 // person's own page.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+<<<<<<< HEAD
 import { AtSign, Bell, Folder, Info, Link2, Lock, Search, Share, Trash2, Undo2, UserPlus, Users } from "lucide-react";
 import { ago, api, DEMO, TYPES } from "./api";
+=======
+import { AtSign, Bell, Folder, Info, Link2, Lock, Search, Send, Share, Trash2, Undo2, UserPlus, Users } from "lucide-react";
+import { ago, api, TYPES } from "./api";
+>>>>>>> d6a4fa7
 import { addPasskey, deviceName, passkeysSupported } from "./passkey";
 import { go, link, onLink, signOutTo } from "./router";
 import { useApp } from "./shell";
@@ -393,15 +398,17 @@ export function Members() {
     }
   };
   const reset = async (u: User) => {
-    const r = await api.post<{ url: string }>(`/admin/users/${u.id}/reset-link`);
+    const r = await api.post<{ url: string; emailed: boolean; emailError?: string }>(`/admin/users/${u.id}/reset-link`);
     await navigator.clipboard?.writeText(r.url).catch(() => {});
-    toast(`Reset link for ${u.name} copied (24 hours, single use)`);
+    toast(r.emailed ? `Reset link e-mailed to ${u.name} and copied (24 hours, single use)` : `Reset link for ${u.name} copied (24 hours, single use)${r.emailError ? `. E-mail not sent: ${r.emailError}` : ""}`);
   };
   const makeInvite = async () => {
     try {
-      const r = await api.post<{ url: string }>("/invites", { kind: "org", role: inv.role, email: inv.email || undefined });
+      const r = await api.post<{ url: string; emailed: boolean; emailError?: string }>("/invites", { kind: "org", role: inv.role, email: inv.email || undefined });
       setLink(r.url);
       await navigator.clipboard?.writeText(r.url).catch(() => {});
+      if (r.emailed) toast(`Invite e-mailed to ${inv.email}. The link is copied too.`);
+      else if (r.emailError) toast(`E-mail not sent: ${r.emailError}. Copy the link instead.`);
       await load();
     } catch (e) {
       toast((e as Error).message);
@@ -570,7 +577,7 @@ export function Members() {
       {inviting && (
         <Modal
           title={`Invite people to ${me.org.name}`}
-          sub="They join with the role you choose. E-mail is optional: copy the link and send it any way you like."
+          sub="They join with the role you choose. With an address and e-mail set up, the invite is e-mailed; the link always works, so you can copy it and send it any way you like."
           onClose={() => setInviting(false)}
           footer={
             <button className="btn pri" onClick={makeInvite}>
@@ -674,7 +681,7 @@ function Backups() {
 
 export function SettingsPage() {
   const toast = useToast();
-  const { reload } = useApp();
+  const { me, reload } = useApp();
   const [pg, setPg] = useState("general");
   const [s, setS] = useState<Settings | null>(null);
   const [locked, setLocked] = useState<{ publicUrl: boolean; publicLinksAllowed: boolean; publicLinksMaxRole: boolean }>({ publicUrl: false, publicLinksAllowed: false, publicLinksMaxRole: false });
@@ -863,15 +870,30 @@ export function SettingsPage() {
                     </div>
                   </R>
                 ))}
-                <R b="Security" sub="STARTTLS on 587 is the usual choice.">
+                <R b="Security" sub="STARTTLS on 587 is the usual choice; TLS is 465.">
                   <select className="rsel" aria-label="Security" value={s.smtp.security} onChange={(e) => save({ ...s, smtp: { ...s.smtp, security: e.target.value } })}>
                     <option value="starttls">STARTTLS</option>
                     <option value="tls">TLS</option>
                     <option value="none">None</option>
                   </select>
                 </R>
+                {s.smtp.enabled && (
+                  <R b="Send a test" sub={`To ${me.email}.`}>
+                    <button
+                      className="btn sec"
+                      onClick={() =>
+                        api.post<{ to: string }>("/admin/email/test").then(
+                          (r) => toast(`Test e-mail sent to ${r.to}`),
+                          (e) => toast((e as Error).message),
+                        )
+                      }
+                    >
+                      <Send size={14} />
+                      Send test
+                    </button>
+                  </R>
+                )}
               </div>
-              <p className="hint">Sending is the next step (WS-08): the settings are kept now, and invites stay copyable links.</p>
             </>
           )}
           {pg === "backups" && <Backups />}

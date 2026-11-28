@@ -191,7 +191,7 @@ export function Setup({ codeRequired, publicUrl, onDone }: { codeRequired: boole
 }
 
 export function SignIn({ onDone }: { onDone: () => void }) {
-  const [brand, setBrand] = useState<{ orgName: string; accent: string; signInMessage: string } | null>(null);
+  const [brand, setBrand] = useState<{ orgName: string; accent: string; signInMessage: string; email?: boolean } | null>(null);
   useEffect(() => {
     api.get<NonNullable<typeof brand>>("/branding").then((b) => {
       setBrand(b);
@@ -201,7 +201,17 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
-  const [forgot, setForgot] = useState(false);
+  const [forgot, setForgot] = useState<"" | "ask" | "sent">("");
+  const sendReset = async () => {
+    setErr("");
+    if (!email.includes("@")) return setErr("Enter your e-mail address above first.");
+    try {
+      await api.post("/auth/forgot", { email });
+      setForgot("sent");
+    } catch (x) {
+      setErr(msg(x));
+    }
+  };
   const conditional = useRef<AbortController | null>(null);
   const done = useRef(onDone);
   done.current = onDone;
@@ -256,7 +266,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
         <div className="fg">
           <label className="lbl" htmlFor="si-p" style={{ display: "flex" }}>
             Password
-            <button type="button" className="lnk lnk-btn" style={{ marginLeft: "auto" }} onClick={() => setForgot(true)}>
+            <button type="button" className="lnk lnk-btn" style={{ marginLeft: "auto" }} onClick={() => (brand?.email ? sendReset() : setForgot("ask"))}>
               Forgot password?
             </button>
           </label>
@@ -264,9 +274,14 @@ export function SignIn({ onDone }: { onDone: () => void }) {
             <input id="si-p" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
           </div>
         </div>
-        {forgot && (
+        {forgot === "ask" && (
           <p className="hint" role="status">
-            Ask an admin for a reset link (Members, then Reset sign-in). The operator can also run <code>opencanvas-workspace admin reset-password</code>.
+            Ask {brand ? `a ${brand.orgName}` : "an"} admin for a reset link (Members, then Reset sign-in). The operator can also run <code>opencanvas-workspace admin reset-password</code>.
+          </p>
+        )}
+        {forgot === "sent" && (
+          <p className="hint" role="status">
+            If there is an account for {email}, a reset link is on its way. It works once, for 24 hours.
           </p>
         )}
         <Err e={err} />

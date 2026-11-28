@@ -43,8 +43,13 @@ ulid.workspace = true
 zip.workspace = true
 # Passwords (ADR-085 §5): Argon2id, RustCrypto, pure Rust.
 argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
-# Passkeys (WS-06): ES256 signatures, already in the tree through the engine.
+# Passkeys (WS-06): ES256, RS256 (older Windows Hello) and EdDSA signatures; all three crates
+# are already in the tree through the engine and jsonwebtoken.
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
+rsa.workspace = true
+ed25519-dalek = { version = "3", default-features = false }
+# E-mail (WS-08): SMTP with rustls (ring, WebPKI roots); no native TLS, no pool.
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots", "builder"] }
 tikv-jemallocator = { version = "0.6.1", optional = true }
 
 [features]

@@ -1188,3 +1188,282 @@ async fn setup_checklist_smtp_settings_and_backups() {
         StatusCode::FORBIDDEN
     );
 }
+
+/// One message the fake server took: (envelope recipients, AUTH line, DATA).
+type Received = (Vec<String>, String, String);
+
+/// A fake SMTP server on 127.0.0.1 (plain, no TLS): accepts AUTH PLAIN and every message, and
+/// keeps each one.
+struct FakeSmtp {
+    port: u16,
+    got: std::sync::Arc<std::sync::Mutex<Vec<Received>>>,
+}
+
+impl FakeSmtp {
+    async fn start() -> Self {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let got = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let g = got.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((sock, _)) = l.accept().await else {
+                    return;
+                };
+                let g = g.clone();
+                tokio::spawn(async move {
+                    let (r, mut w) = sock.into_split();
+                    let mut r = BufReader::new(r);
+                    w.write_all(b"220 fake ESMTP\r\n").await.unwrap();
+                    let (mut rcpt, mut auth) = (Vec::new(), String::new());
+                    let mut line = String::new();
+                    loop {
+                        line.clear();
+                        if r.read_line(&mut line).await.unwrap_or(0) == 0 {
+                            return;
+                        }
+                        let cmd = line.trim_end().to_string();
+                        let up = cmd.to_ascii_uppercase();
+                        let reply: &[u8] = if up.starts_with("EHLO") {
+                            b"250-fake\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n"
+                        } else if up.starts_with("AUTH") {
+                            auth = cmd.clone();
+                            b"235 ok\r\n"
+                        } else if up.starts_with("RCPT TO:") {
+                            rcpt.push(cmd[8..].trim().trim_matches(['<', '>']).to_string());
+                            b"250 ok\r\n"
+                        } else if up == "DATA" {
+                            w.write_all(b"354 go\r\n").await.unwrap();
+                            let mut data = String::new();
+                            loop {
+                                line.clear();
+                                if r.read_line(&mut line).await.unwrap_or(0) == 0 {
+                                    return;
+                                }
+                                if line == ".\r\n" {
+                                    break;
+                                }
+                                data.push_str(&line);
+                            }
+                            g.lock()
+                                .unwrap()
+                                .push((std::mem::take(&mut rcpt), auth.clone(), data));
+                            b"250 queued\r\n"
+                        } else if up == "QUIT" {
+                            let _ = w.write_all(b"221 bye\r\n").await;
+                            return;
+                        } else {
+                            b"250 ok\r\n"
+                        };
+                        w.write_all(reply).await.unwrap();
+                    }
+                });
+            }
+        });
+        FakeSmtp { port, got }
+    }
+
+    /// The messages to `to` so far (DATA, with quoted-printable soft breaks undone).
+    fn to(&self, to: &str) -> Vec<String> {
+        self.got
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(r, _, _)| r.iter().any(|x| x == to))
+            .map(|(_, _, d)| d.replace("=\r\n", "").replace("=3D", "="))
+            .collect()
+    }
+
+    /// Waits (bounded, polling) for a message sent in the background.
+    async fn wait_for(&self, to: &str, n: usize) -> Vec<String> {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let m = self.to(to);
+            if m.len() >= n || std::time::Instant::now() > until {
+                return m;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
+}
+
+/// The token at the end of the first `/ws/<kind>/<token>` link in a message.
+fn link_token(mail: &str, kind: &str) -> String {
+    let at = mail.find(&format!("/ws/{kind}/")).expect(mail) + kind.len() + 5;
+    mail[at..]
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect()
+}
+
+#[tokio::test]
+async fn smtp_sends_invites_resets_and_share_notices() {
+    let t = T::new().await;
+    let owner = t.setup().await;
+    let smtp = FakeSmtp::start().await;
+    let anon = |path: &'static str, body: Value| {
+        let t = &t;
+        async move { t.req("POST", path, None, Some(body), "10.0.0.2:1").await }
+    };
+    // Without SMTP: links only, as before; the sign-in page offers no e-mailed reset.
+    let r = t
+        .post(
+            "/api/ws/invites",
+            &owner,
+            json!({"kind": "org", "role": "member", "email": "ann@acme.example"}),
+        )
+        .await;
+    assert_eq!(r.json["emailed"], false);
+    let b = t
+        .req("GET", "/api/ws/branding", None, None, "10.0.0.1:1")
+        .await;
+    assert_eq!(b.json["email"], false);
+    let r = anon(
+        "/api/ws/auth/forgot",
+        json!({"email": "priya@acme.example"}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json["emailed"], false);
+    // Turn e-mail on, against the fake server.
+    let mut s = t.get("/api/ws/admin/settings", &owner).await.json["settings"].clone();
+    s["smtp"] = json!({"enabled": true, "host": "127.0.0.1", "port": smtp.port, "security": "none", "username": "canvas", "password": "secret-pass", "from": "Acme Canvas <canvas@acme.example>"});
+    assert_eq!(
+        t.put("/api/ws/admin/settings", &owner, s).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        t.req("GET", "/api/ws/branding", None, None, "10.0.0.1:1")
+            .await
+            .json["email"],
+        true
+    );
+    // A test message to the admin, with the stored credentials.
+    let r = t.post("/api/ws/admin/email/test", &owner, json!({})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json);
+    assert_eq!(r.json["to"], "priya@acme.example");
+    let got = smtp.to("priya@acme.example");
+    assert_eq!(got.len(), 1);
+    assert!(got[0].contains("canvas@acme.example>"), "{}", got[0]);
+    {
+        use base64::Engine;
+        let auth = smtp.got.lock().unwrap()[0].1.clone();
+        let plain = base64::engine::general_purpose::STANDARD
+            .decode(auth.rsplit(' ').next().unwrap())
+            .unwrap();
+        assert_eq!(plain, b"\0canvas\0secret-pass", "{auth}");
+    }
+    // An invite with an address is e-mailed; the e-mailed link signs up.
+    let r = t
+        .post(
+            "/api/ws/invites",
+            &owner,
+            json!({"kind": "org", "role": "member", "email": "lena@acme.example"}),
+        )
+        .await;
+    assert_eq!(r.json["emailed"], true, "{:?}", r.json);
+    let mail = smtp.to("lena@acme.example");
+    assert_eq!(mail.len(), 1);
+    assert!(mail[0].contains("Priya Nair invited you"), "{}", mail[0]);
+    let token = link_token(&mail[0], "invite");
+    assert_eq!(token, r.json["token"].as_str().unwrap());
+    let su = anon(
+        "/api/ws/auth/signup",
+        json!({"invite": token, "name": "Lena Park", "password": "quiet harbor seven"}),
+    )
+    .await;
+    assert_eq!(su.status, StatusCode::OK, "{:?}", su.json);
+    let lena_id = su.json["userId"].as_str().unwrap().to_string();
+    // A general invite (no address) is not e-mailed.
+    let r = t
+        .post(
+            "/api/ws/invites",
+            &owner,
+            json!({"kind": "org", "role": "member"}),
+        )
+        .await;
+    assert_eq!(r.json["emailed"], false);
+    // Forgot password: the same answer for any address; a known one gets a working link.
+    let r = anon("/api/ws/auth/forgot", json!({"email": "Lena@acme.example"})).await;
+    assert_eq!(
+        (r.status, r.json["emailed"].as_bool()),
+        (StatusCode::OK, Some(true))
+    );
+    let r2 = anon(
+        "/api/ws/auth/forgot",
+        json!({"email": "nobody@acme.example"}),
+    )
+    .await;
+    assert_eq!(r2.json, r.json, "no hint whether an account exists");
+    assert!(smtp.to("nobody@acme.example").is_empty());
+    let mail = smtp.wait_for("lena@acme.example", 2).await;
+    assert_eq!(mail.len(), 2);
+    let reset = link_token(&mail[1], "reset");
+    let r = anon(
+        "/api/ws/auth/reset",
+        json!({"token": reset, "password": "new lantern valley"}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json);
+    // A second request within minutes sends nothing more (no mail bombing).
+    anon("/api/ws/auth/forgot", json!({"email": "lena@acme.example"})).await;
+    // An admin's reset link is e-mailed too, and still returned to copy.
+    let r = t
+        .post(
+            &format!("/api/ws/admin/users/{lena_id}/reset-link"),
+            &owner,
+            json!({}),
+        )
+        .await;
+    assert_eq!(r.json["emailed"], true, "{:?}", r.json);
+    assert!(r.json["url"].as_str().unwrap().contains("/ws/reset/"));
+    let mail = smtp.to("lena@acme.example");
+    assert_eq!(mail.len(), 3, "the second forgot request sent nothing");
+    // Sharing a canvas with someone sends them a notice with the link.
+    let wid = product_ws(&t, &owner).await;
+    let cid = t
+        .post(
+            "/api/ws/canvases",
+            &owner,
+            json!({"workspaceId": wid, "name": "Launch plan"}),
+        )
+        .await
+        .json["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let r = t
+        .put(
+            &format!("/api/ws/canvases/{cid}/shares"),
+            &owner,
+            json!({"principalKind": "user", "principalId": lena_id, "role": "edit"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json);
+    let mail = smtp.wait_for("lena@acme.example", 4).await;
+    assert_eq!(mail.len(), 4);
+    assert!(mail[3].contains("Priya Nair shared"), "{}", mail[3]);
+    assert!(mail[3].contains("Launch plan"), "{}", mail[3]);
+    assert!(mail[3].contains(&format!("/ws/c/{cid}")), "{}", mail[3]);
+    // A server that refuses the connection: the invite is still made, with the reason.
+    let mut s = t.get("/api/ws/admin/settings", &owner).await.json["settings"].clone();
+    s["smtp"]["port"] = json!(9);
+    t.put("/api/ws/admin/settings", &owner, s).await;
+    let r = t
+        .post(
+            "/api/ws/invites",
+            &owner,
+            json!({"kind": "org", "role": "member", "email": "tom@acme.example"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json["emailed"], false);
+    assert!(
+        r.json["emailError"].as_str().is_some_and(|e| !e.is_empty()),
+        "{:?}",
+        r.json
+    );
+    let r = t.post("/api/ws/admin/email/test", &owner, json!({})).await;
+    assert_eq!(r.status, StatusCode::BAD_GATEWAY, "{:?}", r.json);
+}

@@ -23,6 +23,7 @@ pub fn router() -> Router<Ws> {
         .route("/auth/logout", post(logout))
         .route("/auth/signup", post(signup))
         .route("/auth/reset", post(reset))
+        .route("/auth/forgot", post(forgot))
         .route(
             "/auth/sessions/others",
             axum::routing::delete(sign_out_others),
@@ -478,8 +479,37 @@ async fn create_invite(
     Json(b): Json<InviteBody>,
 ) -> ApiResult<Json<serde_json::Value>> {
     let (token, url) = make_invite(&ws, &me, &b).await?;
-    // Sent by e-mail only when SMTP is set up (a later row); the link always works.
-    Ok(Json(json!({"token": token, "url": url, "emailed": false})))
+    // E-mailed when SMTP is on and the invite names an address; the link always works.
+    let mut out = json!({"token": token, "url": url, "emailed": false});
+    if let Some(to) = b.email.as_deref().and_then(auth::normalize_email) {
+        let org = crate::mail::org(&ws).await;
+        let what = match b.kind.as_str() {
+            "org" => org.clone(),
+            "workspace" => {
+                let n: Option<String> =
+                    sqlx::query_scalar("SELECT name FROM workspaces WHERE id = ?")
+                        .bind(&b.target_id)
+                        .fetch_optional(&ws.db.pool)
+                        .await?;
+                format!("the {} workspace", n.unwrap_or_default())
+            }
+            _ => {
+                let n: Option<String> =
+                    sqlx::query_scalar("SELECT name FROM canvases WHERE id = ?")
+                        .bind(&b.target_id)
+                        .fetch_optional(&ws.db.pool)
+                        .await?;
+                format!("\u{201c}{}\u{201d}", n.unwrap_or_default())
+            }
+        };
+        let days = b.days.unwrap_or(7).clamp(1, 30);
+        let mail = crate::mail::invite(&org, &me.name, &what, &to, &url, days);
+        match crate::mail::send(&ws, &mail).await {
+            Ok(sent) => out["emailed"] = json!(sent),
+            Err(e) => out["emailError"] = json!(e.to_string()),
+        }
+    }
+    Ok(Json(out))
 }
 
 async fn list_invites(
@@ -757,7 +787,44 @@ async fn signup(State(ws): State<Ws>, req: axum::extract::Request) -> ApiResult<
     ))
 }
 
-/// An admin-made reset link (no SMTP needed), valid 24 hours.
+#[derive(Deserialize)]
+struct ForgotBody {
+    email: String,
+}
+
+/// "Forgot password?" (WS-08): with SMTP on, a reset link goes to the address if it has an
+/// account. The answer is the same either way and the mail goes out in the background, so it
+/// tells nobody whether an account exists; one link per person per 10 minutes.
+async fn forgot(
+    State(ws): State<Ws>,
+    Json(b): Json<ForgotBody>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let (s, _) = crate::settings::Settings::load(&ws.db, &ws.cfg).await?;
+    if !s.smtp.enabled {
+        return Ok(Json(json!({"emailed": false})));
+    }
+    if let Some(email) = auth::normalize_email(&b.email) {
+        let row = sqlx::query("SELECT id FROM users WHERE email = ? AND status = 'active'")
+            .bind(&email)
+            .fetch_optional(&ws.db.pool)
+            .await?;
+        if let Some(r) = row {
+            let uid: String = r.try_get(0)?;
+            let recent: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tokens WHERE purpose = 'reset' AND user_id = ? AND created_by IS NULL AND created_at > ?")
+                .bind(&uid)
+                .bind(now_ms() - 10 * 60_000)
+                .fetch_one(&ws.db.pool)
+                .await?;
+            if recent == 0 {
+                let url = make_reset_link(&ws, &uid, None).await?;
+                crate::mail::spawn(ws.clone(), crate::mail::reset(&s.org_name, &email, &url));
+            }
+        }
+    }
+    Ok(Json(json!({"emailed": true})))
+}
+
+/// A reset link, valid 24 hours: made by an admin (`by`), or asked for by e-mail (`None`).
 pub async fn make_reset_link(ws: &Ws, user: &str, by: Option<&str>) -> anyhow::Result<String> {
     let token = crate::util::token(24);
     let now = now_ms();
