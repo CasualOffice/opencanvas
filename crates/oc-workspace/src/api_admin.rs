@@ -70,6 +70,8 @@ async fn put_settings(
     if s.smtp.password.is_empty() {
         s.smtp.password = cur.smtp.password.clone();
     }
+    // Stored sealed under a key from the secrets folder (prototype 9a: "Stored encrypted").
+    s.smtp.password = ws.secrets.seal(&s.smtp.password, crate::mail::PASSWORD_AAD);
     s.smtp.has_password = false;
     s.smtp.host = s.smtp.host.trim().to_string();
     s.sign_in_message = clean_name(&s.sign_in_message, 280);
@@ -415,7 +417,9 @@ async fn email_test(State(ws): State<Ws>, Admin(me): Admin) -> ApiResult<Json<Va
         return Err(ApiError::bad("SMTP", "Turn on Send e-mail first."));
     }
     let mail = crate::mail::test(&s.org_name, &me.email);
-    crate::mail::send_with(&s.smtp, &ws.public_base().await, &mail)
+    let smtp = crate::mail::opened(&ws, &s.smtp)
+        .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, "SMTP", e.to_string()))?;
+    crate::mail::send_with(&smtp, &ws.public_base().await, &mail)
         .await
         .map_err(|e| {
             ApiError::new(

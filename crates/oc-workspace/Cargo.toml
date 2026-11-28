@@ -55,6 +55,8 @@ tar = { version = "0.4", default-features = false }
 zstd = { version = "0.14", default-features = false }
 # Download of a backup (ServeFile through oneshot).
 tower = { version = "0.5", features = ["util"] }
+# The SMTP password at rest (AES-256-GCM), as the engine seals its secrets; already in the tree.
+aes-gcm.workspace = true
 tikv-jemallocator = { version = "0.6.1", optional = true }
 
 [features]

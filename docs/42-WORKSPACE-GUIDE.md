@@ -104,8 +104,9 @@ docker exec -it opencanvas opencanvas-workspace admin reset-password owner@examp
 E-mail is optional. In **Admin › Settings › E-mail**, turn on *Send e-mail* and enter the SMTP
 server, the port and security (STARTTLS on 587, or TLS on 465), the user name and password, and the
 From address (`Acme Canvas <canvas@acme.example>`). *Send test* sends a message to you with those
-settings and shows the server's answer if it fails. The password is write-only: the page never
-shows it again.
+settings and shows the server's answer if it fails. The password is write-only (the page never
+shows it again) and stored encrypted (AES-256-GCM) with a key derived from `/data/secrets`; after
+moving to a server with other secrets, enter it again.
 
 With e-mail on, the Workspace sends:
 

@@ -72,6 +72,16 @@ pub async fn send_with(m: &Smtp, public_base: &str, mail: &Mail) -> anyhow::Resu
     Ok(())
 }
 
+/// The associated data the stored SMTP password is sealed with.
+pub const PASSWORD_AAD: &str = "settings.smtp.password";
+
+/// The settings with the stored (sealed) password opened, ready to send with.
+pub fn opened(ws: &Ws, m: &Smtp) -> anyhow::Result<Smtp> {
+    let mut m = m.clone();
+    m.password = ws.secrets.open(&m.password, PASSWORD_AAD)?;
+    Ok(m)
+}
+
 /// Sends `mail` when SMTP is on. `Ok(false)`: e-mail is off, nothing was sent.
 pub async fn send(ws: &Ws, mail: &Mail) -> anyhow::Result<bool> {
     let (s, _) = Settings::load(&ws.db, &ws.cfg).await?;
@@ -79,7 +89,11 @@ pub async fn send(ws: &Ws, mail: &Mail) -> anyhow::Result<bool> {
         return Ok(false);
     }
     let base = ws.public_base().await;
-    match send_with(&s.smtp, &base, mail).await {
+    let sent = match opened(ws, &s.smtp) {
+        Ok(m) => send_with(&m, &base, mail).await,
+        Err(e) => Err(e),
+    };
+    match sent {
         Ok(()) => {
             tracing::info!(subject = %mail.subject, "e-mail sent");
             Ok(true)

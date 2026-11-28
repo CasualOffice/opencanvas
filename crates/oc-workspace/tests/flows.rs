@@ -1162,18 +1162,23 @@ async fn setup_checklist_smtp_settings_and_backups() {
     assert_eq!(public.json["accent"], "#0e9a78");
     assert_eq!(public.json["signInMessage"], "Welcome to Acme's canvases.");
     assert_eq!(public.json["orgName"], "Acme");
-    // Back up now: a consistent database copy and the files, listed afterwards.
+    // Back up now: a consistent database copy and the files, listed afterwards (SQLite; with
+    // MySQL the database's own tools back it up).
     let r = t.post("/api/ws/admin/backups", &owner, json!({})).await;
-    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json);
-    let list = t.get("/api/ws/admin/backups", &owner).await;
-    let first = &list.json["backups"][0];
-    assert!(first["bytes"].as_i64().unwrap() > 0, "{:?}", list.json);
-    let file =
-        t.ws.cfg
-            .data_dir
-            .join("backups")
-            .join(first["name"].as_str().unwrap());
-    assert!(file.is_file() && file.to_string_lossy().ends_with(".tar.zst"));
+    if t.ws.db.sqlite {
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.json);
+        let list = t.get("/api/ws/admin/backups", &owner).await;
+        let first = &list.json["backups"][0];
+        assert!(first["bytes"].as_i64().unwrap() > 0, "{:?}", list.json);
+        let file =
+            t.ws.cfg
+                .data_dir
+                .join("backups")
+                .join(first["name"].as_str().unwrap());
+        assert!(file.is_file() && file.to_string_lossy().ends_with(".tar.zst"));
+    } else {
+        assert_eq!(r.status, StatusCode::NOT_IMPLEMENTED, "{:?}", r.json);
+    }
     let c = t.get("/api/ws/admin/checklist", &owner).await;
     assert_eq!(
         (
@@ -1181,7 +1186,7 @@ async fn setup_checklist_smtp_settings_and_backups() {
             c.json["email"].as_bool(),
             c.json["backup"].as_bool()
         ),
-        (Some(true), Some(true), Some(true))
+        (Some(true), Some(true), Some(t.ws.db.sqlite))
     );
     // Dismissed for good.
     assert_eq!(
@@ -1360,6 +1365,17 @@ async fn smtp_sends_invites_resets_and_share_notices() {
             .json["email"],
         true
     );
+    // The password is stored sealed (prototype 9a: "Stored encrypted"), never in plain text.
+    let raw = t.ws.db.meta("settings").await.unwrap().unwrap();
+    assert!(!raw.contains("secret-pass"), "{raw}");
+    let stored: Value = serde_json::from_str(&raw).unwrap();
+    assert!(
+        stored["smtp"]["password"]
+            .as_str()
+            .unwrap()
+            .starts_with("enc:v1:"),
+        "{raw}"
+    );
     // A test message to the admin, with the stored credentials.
     let r = t.post("/api/ws/admin/email/test", &owner, json!({})).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.json);
@@ -1506,6 +1522,17 @@ fn archive_names(bytes: &[u8]) -> Vec<String> {
 async fn backups_archive_schedule_download_and_restore() {
     let t = T::new().await;
     let owner = t.setup().await;
+    if !t.ws.db.sqlite {
+        // MySQL or MariaDB: refused with the reason, and no schedule.
+        let r = t.post("/api/ws/admin/backups", &owner, json!({})).await;
+        assert_eq!(r.status, StatusCode::NOT_IMPLEMENTED);
+        let list = t.get("/api/ws/admin/backups", &owner).await;
+        assert_eq!(
+            (list.json["database"].as_str(), list.json["next"].is_null()),
+            (Some("mysql"), true)
+        );
+        return;
+    }
     let wid = product_ws(&t, &owner).await;
     let me = t.get("/api/ws/me", &owner).await.json["id"]
         .as_str()
