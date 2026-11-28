@@ -5,12 +5,15 @@
 // person's own page.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Archive, AtSign, Bell, Check, Download, Folder, Info, Link2, Lock, RefreshCw, Search, Send, Share, Trash2, TriangleAlert, Undo2, UserPlus, Users } from "lucide-react";
+import {
+  Archive, AtSign, Bell, Check, Download, Fingerprint, Folder, HardDrive, Info, KeyRound, Link2, Lock, Mail, MoreHorizontal, Palette, RefreshCw, Search, Send, Settings2, Share, Trash2, TriangleAlert, Undo2,
+  UserPlus, Users,
+} from "lucide-react";
 import { ago, api, DEMO, TYPES } from "./api";
 import { addPasskey, deviceName, passkeysSupported } from "./passkey";
 import { go, link, onLink, signOutTo } from "./router";
 import { useApp } from "./shell";
-import { Avatar, Empty, Modal, TypeTile, useDialogs, useToast } from "./ui";
+import { Avatar, Empty, Modal, TypeTile, useDialogs, useMenu, useToast } from "./ui";
 
 interface Hit {
   fileId: string;
@@ -231,7 +234,7 @@ export function TrashPage() {
                   <th>Name</th>
                   <th className="hide-s">Was in</th>
                   <th className="hide-s">Deleted by</th>
-                  <th>Deleted forever in</th>
+                  <th className="hide-s">Deleted forever in</th>
                   <th />
                 </tr>
               </thead>
@@ -247,17 +250,22 @@ export function TrashPage() {
                         ) : (
                           <TypeTile type={t.type ?? "document"} />
                         )}
-                        {t.name}
-                        {t.kind === "folder" && <span className="pill p-gray">{t.files} files</span>}
+                        <span className="m-col">
+                          <span>
+                            {t.name}
+                            {t.kind === "folder" && <span className="pill p-gray">{t.files} files</span>}
+                          </span>
+                          <small className="show-s">Deleted forever in {days(t)} days</small>
+                        </span>
                       </span>
                     </td>
                     <td className="dimc hide-s">{t.location ?? ""}</td>
                     <td className="hide-s">{t.deletedByName ?? ""}</td>
-                    <td>{days(t) <= 5 ? <span className="pill p-amber">{days(t)} days</span> : <span className="dimc">{days(t)} days</span>}</td>
+                    <td className="hide-s">{days(t) <= 5 ? <span className="pill p-amber">{days(t)} days</span> : <span className="dimc">{days(t)} days</span>}</td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                      <button className="btn sec" onClick={() => restore(t)}>
+                      <button className="btn sec" aria-label={`Restore ${t.name}`} onClick={() => restore(t)}>
                         <Undo2 size={14} />
-                        Restore
+                        <span className="btn-l">Restore</span>
                       </button>{" "}
                       <button className="btn ic" aria-label={`Delete ${t.name} forever`} onClick={() => setConfirm(t)}>
                         <Trash2 size={14} />
@@ -330,19 +338,33 @@ export function Inbox() {
           <Empty icon={<Bell size={28} />} title="Nothing new" text="When someone mentions you or shares a file with you, it shows up here." />
         ) : (
           <div className="sec">
-            {items.map((n) => (
-              <a className="sec-r note-row" key={n.id} href={n.canvasId ? link(`/c/${n.canvasId}${n.blockId ? `#block=${n.blockId}` : ""}`) : "#"} onClick={(e) => n.canvasId && onLink(e, `/c/${n.canvasId}${n.blockId ? `#block=${n.blockId}` : ""}`)}>
-                <span className={`ic ${n.kind === "mention" ? "t-purple" : "t-blue"}`}>{n.kind === "mention" ? <AtSign size={14} /> : <Share size={14} />}</span>
-                <span className="m">
-                  <b>
-                    {n.kind === "mention" ? `${n.byName ?? "Someone"} mentioned you in ${n.canvasName ?? "a file"}` : `${n.canvasName ?? "A file"} was shared with you`}
-                    {!n.read && <span className="pill p-blue" style={{ marginLeft: ".5rem" }}>New</span>}
-                  </b>
-                  {n.excerpt && <small>{n.excerpt}</small>}
-                </span>
-                <span className="hint">{ago(n.at)}</span>
-              </a>
-            ))}
+            {items.map((n) => {
+              const to = n.canvasId ? `/c/${n.canvasId}${n.blockId ? `#block=${n.blockId}` : ""}` : null;
+              const title = n.kind === "mention" ? `${n.byName ?? "Someone"} mentioned you in ${n.canvasName ?? "a file"}` : n.kind === "share" ? `${n.canvasName ?? "A file"} was shared with you` : n.excerpt;
+              const body = (
+                <>
+                  <span className={`ic ${n.kind === "mention" ? "t-purple" : n.kind === "share" ? "t-blue" : "t-gray"}`}>{n.kind === "mention" ? <AtSign size={14} /> : n.kind === "share" ? <Share size={14} /> : <Bell size={14} />}</span>
+                  <span className="m">
+                    <b>
+                      {title}
+                      {!n.read && <span className="pill p-blue" style={{ marginLeft: ".5rem" }}>New</span>}
+                    </b>
+                    {n.excerpt && title !== n.excerpt && <small>{n.excerpt}</small>}
+                  </span>
+                  <span className="hint">{ago(n.at)}</span>
+                </>
+              );
+              // An item about no file is not a link (it used to go to "#").
+              return to ? (
+                <a className="sec-r note-row" key={n.id} href={link(to)} onClick={(e) => onLink(e, to)}>
+                  {body}
+                </a>
+              ) : (
+                <div className="sec-r note-row" key={n.id}>
+                  {body}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -365,6 +387,9 @@ export function Members() {
   const { me } = useApp();
   const toast = useToast();
   const dialogs = useDialogs();
+  const openMenu = useMenu();
+  const [mq, setMq] = useState("");
+  const [mrole, setMrole] = useState("");
   const [tab, setTab] = useState<"members" | "teams" | "invites">("members");
   const [users, setUsers] = useState<User[]>([]);
   const [teams, setTeams] = useState<{ id: string; name: string; count: number; members: { id: string; name: string }[] }[]>([]);
@@ -410,6 +435,9 @@ export function Members() {
       toast((e as Error).message);
     }
   };
+  const shown = users.filter(
+    (u) => (!mq.trim() || `${u.name} ${u.email}`.toLowerCase().includes(mq.trim().toLowerCase())) && (!mrole || (mrole === "suspended" ? u.status === "suspended" : u.role === mrole || (mrole === "admin" && u.role === "owner"))),
+  );
   const newTeam = () =>
     dialogs.ask({ title: "New team", sub: "A group you can share files and workspaces with.", label: "Name", ok: "Create", max: 80, validate: (n) => (teams.some((t) => t.name.toLowerCase() === n.toLowerCase()) ? "There is a team with that name." : null) }, async (name) => {
       await api.post("/admin/teams", { name });
@@ -454,67 +482,116 @@ export function Members() {
           ] as const
         ).map(([id, l, n]) => (
           <button key={id} role="tab" aria-selected={tab === id} className="tab" onClick={() => setTab(id)}>
-            {l} <span className="n">{n}</span>
+            {l} <span className="pill p-gray">{n}</span>
           </button>
         ))}
       </div>
       <div className="mn-b">
         {tab === "members" && (
-          <div className="tbl-wrap">
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th>Person</th>
-                  <th>Role</th>
-                  <th className="hide-s">Teams</th>
-                  <th className="hide-s">Last active</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((u) => (
-                  <tr className="rw" key={u.id}>
-                    <td>
-                      <span className="ppl">
-                        <Avatar name={u.name} />
-                        <span className="m">
-                          <b>
-                            {u.name}
-                            {u.id === me.id ? " (you)" : ""}
-                          </b>
-                          <small>{u.email}</small>
-                        </span>
-                      </span>
-                    </td>
-                    <td>
-                      <select className="rsel gh" aria-label={`Role for ${u.name}`} value={u.role} onChange={(e) => patch(u, { role: e.target.value })} disabled={u.id === me.id}>
-                        {["owner", "admin", "member", "guest"].map((r) => (
-                          <option key={r} value={r}>
-                            {r[0]!.toUpperCase() + r.slice(1)}
-                          </option>
-                        ))}
-                      </select>
-                      {u.status === "suspended" && <span className="pill p-red">Suspended</span>}
-                    </td>
-                    <td className="dimc hide-s">{u.teams.join(", ")}</td>
-                    <td className="dimc hide-s">{u.lastActiveAt ? ago(u.lastActiveAt) : "Never"}</td>
-                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                      {u.id !== me.id && (
-                        <>
-                          <button className="btn" onClick={() => reset(u)}>
-                            Reset sign-in
-                          </button>
-                          <button className="btn" onClick={() => patch(u, { status: u.status === "active" ? "suspended" : "active" })}>
-                            {u.status === "active" ? "Suspend" : "Reactivate"}
-                          </button>
-                        </>
-                      )}
-                    </td>
+          <>
+            {/* 8a: search and a role filter above the list. */}
+            <div className="mem-tools">
+              <div className="inp">
+                <Search size={14} />
+                <input type="search" placeholder="Search members" aria-label="Search members" value={mq} onChange={(e) => setMq(e.target.value)} />
+              </div>
+              <select className="rsel" aria-label="Filter by role" value={mrole} onChange={(e) => setMrole(e.target.value)}>
+                <option value="">All roles</option>
+                <option value="admin">Admins</option>
+                <option value="member">Members</option>
+                <option value="guest">Guests</option>
+                <option value="suspended">Suspended</option>
+              </select>
+            </div>
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Person</th>
+                    <th>Role</th>
+                    <th className="hide-s">Teams</th>
+                    <th className="hide-s">Sign-in</th>
+                    <th className="hide-s">Last active</th>
+                    <th>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {shown.map((u) => (
+                    <tr className="rw" key={u.id}>
+                      <td>
+                        <span className="ppl">
+                          <Avatar name={u.name} />
+                          <span className="m">
+                            <b>
+                              {u.name}
+                              {u.id === me.id ? " (you)" : ""}
+                            </b>
+                            <small>{u.email}</small>
+                          </span>
+                        </span>
+                      </td>
+                      <td>
+                        {u.id === me.id ? (
+                          <span className="dimc">{u.role[0]!.toUpperCase() + u.role.slice(1)}</span>
+                        ) : (
+                          <select className="rsel gh" aria-label={`Role for ${u.name}`} value={u.role} onChange={(e) => patch(u, { role: e.target.value })}>
+                            {["owner", "admin", "member", "guest"].map((r) => (
+                              <option key={r} value={r}>
+                                {r[0]!.toUpperCase() + r.slice(1)}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {u.status === "suspended" && <span className="pill p-red">Suspended</span>}
+                      </td>
+                      <td className="hide-s">
+                        <span className="pills">
+                          {u.teams.length ? (
+                            u.teams.map((t) => (
+                              <span className="pill p-gray" key={t}>
+                                {t}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="dimc">—</span>
+                          )}
+                        </span>
+                      </td>
+                      <td className="hide-s">
+                        {u.signIn ? (
+                          <span className={`pill ${/passkey/i.test(u.signIn) ? "p-green" : "p-gray"}`}>
+                            {/passkey/i.test(u.signIn) ? <Fingerprint size={12} /> : <Lock size={12} />}
+                            {/passkey/i.test(u.signIn) ? "Passkey" : "Password"}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="dimc hide-s">{u.lastActiveAt ? ago(u.lastActiveAt) : "Never"}</td>
+                      <td className="row-acts">
+                        {u.id !== me.id && (
+                          <button
+                            className="btn ic"
+                            aria-label={`Actions for ${u.name}`}
+                            aria-haspopup="menu"
+                            onClick={(e) =>
+                              openMenu(e.currentTarget, u.name, [
+                                { label: "Reset sign-in", icon: <KeyRound size={14} />, run: () => void reset(u) },
+                                { label: u.status === "active" ? "Suspend" : "Reactivate", icon: <Lock size={14} />, danger: u.status === "active", run: () => void patch(u, { status: u.status === "active" ? "suspended" : "active" }) },
+                              ])
+                            }
+                          >
+                            <MoreHorizontal size={16} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!shown.length && <p className="hint" style={{ padding: "1rem .5rem" }}>Nobody matches.</p>}
+            </div>
+          </>
         )}
         {tab === "teams" && (
           <>
@@ -564,8 +641,8 @@ export function Members() {
                   {invites.map((i) => (
                     <tr className="rw" key={i.id}>
                       <td>{i.email ?? "Any address (general link)"}</td>
-                      <td className="dimc">{i.role}</td>
-                      <td className="dimc">expires {new Date(i.expiresAt).toLocaleDateString()}</td>
+                      <td className="dimc">{i.role[0]!.toUpperCase() + i.role.slice(1)}</td>
+                      <td className="dimc hide-s">Expires {new Date(i.expiresAt).toLocaleDateString([], { day: "numeric", month: "short" })}</td>
                       <td style={{ textAlign: "right" }}>
                         <button className="btn" onClick={() => api.del(`/invites/${i.id}`).then(load)}>
                           Revoke
@@ -822,15 +899,16 @@ export function SettingsPage() {
       {children}
     </div>
   );
-  const pages: [string, string][] = [
-    ["general", "General"],
-    ["sharing", "Sharing and links"],
-    ["brand", "Branding"],
-    ["signin", "Sign-in"],
-    ["email", "E-mail"],
-    ["storage", "Storage and retention"],
-    ["backups", "Backups"],
-    ["about", "About"],
+  // 9a's order and icons. AI is not here yet: the Workspace API has no provider status (docs/43 §3).
+  const pages: [string, string, React.ReactNode][] = [
+    ["general", "General", <Settings2 size={16} key="g" />],
+    ["brand", "Branding", <Palette size={16} key="b" />],
+    ["signin", "Sign-in", <KeyRound size={16} key="s" />],
+    ["sharing", "Sharing", <Share size={16} key="h" />],
+    ["storage", "Storage", <HardDrive size={16} key="t" />],
+    ["email", "E-mail", <Mail size={16} key="e" />],
+    ["backups", "Backups", <Archive size={16} key="k" />],
+    ["about", "About", <Info size={16} key="a" />],
   ];
   return (
     <>
@@ -843,8 +921,9 @@ export function SettingsPage() {
       </div>
       <div className="stg">
         <nav className="stg-n" aria-label="Settings pages">
-          {pages.map(([id, l]) => (
+          {pages.map(([id, l, icon]) => (
             <button key={id} className="nv" aria-current={pg === id ? "true" : undefined} onClick={() => setPg(id)}>
+              {icon}
               <span className="l">{l}</span>
             </button>
           ))}
@@ -869,7 +948,7 @@ export function SettingsPage() {
                     </div>
                   )}
                 </R>
-                <R b="Members create workspaces" sub="Off: only admins can.">
+                <R b="Members create workspaces" sub="Admins always can. With this off, members ask an admin.">
                   <Sw on={s.membersCreateWorkspaces} label="Members create workspaces" onChange={(v) => save({ ...s, membersCreateWorkspaces: v })} />
                 </R>
               </div>
@@ -877,7 +956,7 @@ export function SettingsPage() {
           )}
           {pg === "sharing" && (
             <>
-              <h3>Sharing and links</h3>
+              <h3>Sharing</h3>
               <p className="hint">What people may share outside the organisation.</p>
               <div className="sec">
                 <R b="Public links" sub="Allow “Anyone with the link”, without signing in. Off by default. Turning it off ends every public link at once.">
@@ -1002,7 +1081,7 @@ export function SettingsPage() {
           {pg === "backups" && <Backups s={s} save={save} R={R} Sw={Sw} />}
           {pg === "storage" && (
             <>
-              <h3>Storage and retention</h3>
+              <h3>Storage</h3>
               <p className="hint">Files and their versions are kept in the data volume.</p>
               <div className="sec">
                 <R b="Trash" sub="Days before deleted files are removed for good (1 to 365).">

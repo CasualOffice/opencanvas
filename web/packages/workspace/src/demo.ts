@@ -114,6 +114,7 @@ function demoState() {
   const invites = [{ id: "i_1", kind: "org", role: "member", email: "noor@acme.example" as string | null, expiresAt: now + 6 * D }];
   const notes = [
     { id: "n_1", kind: "mention", canvasId: "c_sprint", excerpt: "@Priya can you review the mention list redesign by Dec 6?", at: now - 25 * 60_000, read: false, canvasName: "Sprint 42 planning", byName: "Asha Rao" },
+    { id: "n_3", kind: "joined", excerpt: "Lin Zhou joined Acme from your invite.", at: now - 3 * D, read: true, byName: "Lin Zhou", canvasId: undefined as string | undefined, canvasName: undefined as string | undefined },
     { id: "n_2", kind: "share", canvasId: "c_backlog", excerpt: "Asha shared “Product backlog” with you", at: now - D, read: true, canvasName: "Product backlog", byName: "Asha Rao" },
   ];
   const settings = {

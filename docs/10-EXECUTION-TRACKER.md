@@ -446,18 +446,19 @@ define are in docs/43 §3.
 | WSUX-18 | P2: sidebar is not an ARIA tree; open file's place not shown | Done | Batch 3; 12 |
 | WSUX-19 | P2: G-then and S shortcuts missing | Done | Batch 3; 12 |
 | WSUX-20 | P2: organisation switcher does nothing | Owner | docs/43 §3 |
-| WSUX-21 | P2: share dialog: Share button, avatar colours, inherited source | Todo | 5a |
-| WSUX-22 | P2: template dialog: place picker, template type | Todo | 3b |
-| WSUX-23 | P2: settings pages: icons, order, names; AI page | Todo | 9a; AI page in docs/43 §3 |
-| WSUX-24 | P2: phone Trash and Members actions off-screen | Todo | |
-| WSUX-25 | P3: settings page list on phone and at 200 % | Todo | |
+| WSUX-21 | P2: share dialog: Share button, avatar colours, inherited source | Done | Batch 4; 5a |
+| WSUX-22 | P2: template dialog: place picker, template type | Done | Batch 4; 3b |
+| WSUX-23 | P2: settings pages: icons, order, names; AI page | Done | Batch 4; 9a; AI page in docs/43 §3 |
+| WSUX-24 | P2: phone Trash and Members actions off-screen | Done | Batch 4 |
+| WSUX-25 | P3: settings page list on phone and at 200 % | Done | Batch 4 |
 | WSUX-26 | P2: More menu exports per file type | Owner | Document formats only for non-documents (batch 1); typed exports need FTY-06 |
 | WSUX-27 | P2: spreadsheet file shows a "Spreadsheet" title row | Todo | 13c |
-| WSUX-28 | P3: invites tab wording, dates, counts | Todo | 8a |
-| WSUX-29 | P3: "Members create workspaces" line | Todo | |
-| WSUX-30 | P3: demo banner too tall on phones | Todo | |
-| WSUX-31 | P3: inbox items without a file link to # | Todo | |
-| WSUX-32 | P3: checklist wording | Todo | 3a |
+| WSUX-28 | P3: invites tab wording, dates, counts | Done | Batch 4; 8a |
+| WSUX-29 | P3: "Members create workspaces" line | Done | Batch 4 |
+| WSUX-30 | P3: demo banner too tall on phones | Done | Batch 4 |
+| WSUX-31 | P3: inbox items without a file link to # | Done | Batch 4 |
+| WSUX-32 | P3: checklist wording | Done | Batch 4; 3a |
+| WSUX-34 | P2: Members table vs 8a: row menu, own role as text, team and sign-in pills, search and role filter | Done | Batch 4; 8a |
 | WSUX-33 | P3: Favourites hint vs order | Done | Batch 3 |
 
 ## Board audit fixes ([docs/41](41-BOARD-AUDIT.md))

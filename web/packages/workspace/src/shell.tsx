@@ -9,9 +9,9 @@ import {
   Bell, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, X, Clock, Folder, FolderPlus, Home, LayoutGrid, LayoutTemplate, List, Lock, LogOut,
   Menu, MoreHorizontal, Plus, Search, Settings2, Star, Trash2, Upload, User, Users,
 } from "lucide-react";
-import { ago, api, TYPES, type Card, type FileType, type Me, type Space } from "./api";
+import { ago, api, typeOf, TYPES, type Card, type FileType, type Me, type Space } from "./api";
 import { go, link, onLink, signOutTo } from "./router";
-import { useActions } from "./actions";
+import { destinations, useActions } from "./actions";
 import { Avatar, Empty, Modal, TypeIcon, TypeTile, useContextMenu, useDialogs, useMenu, usePhone, useToast, type MenuItem } from "./ui";
 
 export interface AppData {
@@ -124,9 +124,12 @@ export function NewMenu({ place, onClose, onTemplate, style }: { place: { worksp
 }
 
 /** Templates (3b): the four blank types and the organisation's saved templates. */
-export function TemplateDialog({ place, onClose }: { place: { workspaceId: string; folderId?: string | null }; onClose: () => void }) {
+export function TemplateDialog({ place: start, onClose }: { place: { workspaceId: string; folderId?: string | null }; onClose: () => void }) {
   const { spaces, reload } = useApp();
   const toast = useToast();
+  // 3b: "Create in" defaults to where you were and can be changed here.
+  const [where, setWhere] = useState(`${start.workspaceId}/${start.folderId ?? ""}`);
+  const place = { workspaceId: where.split("/")[0]!, folderId: where.split("/")[1] || null };
   const [tpls, setTpls] = useState<Card[]>([]);
   const [sel, setSel] = useState<string>("type:document");
   useEffect(() => {
@@ -151,8 +154,16 @@ export function TemplateDialog({ place, onClose }: { place: { workspaceId: strin
       wide
       footer={
         <>
-          <span className="hint" style={{ marginRight: "auto" }}>
-            In {placeName(spaces, place)}
+          <span className="hint tpl-where">
+            <Folder size={14} />
+            <label htmlFor="tpl-where">Create in</label>
+            <select id="tpl-where" className="rsel gh" aria-label="Where" value={where} onChange={(e) => setWhere(e.target.value)}>
+              {destinations(spaces).map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
           </span>
           <button className="btn sec" onClick={onClose}>
             Cancel
@@ -171,6 +182,10 @@ export function TemplateDialog({ place, onClose }: { place: { workspaceId: strin
             </span>
             <b>Blank {t.label.toLowerCase()}</b>
             <small>{t.line}</small>
+            <span className="tyk">
+              <TypeIcon type={t.id} size={12} />
+              {t.label}
+            </span>
           </button>
         ))}
       </div>
@@ -188,7 +203,11 @@ export function TemplateDialog({ place, onClose }: { place: { workspaceId: strin
                 <TypeIcon type={t.type} size={24} />
               </span>
               <b>{t.name}</b>
-              <small>{t.updatedBy ?? ""}</small>
+              <small>{t.updatedBy ? `${t.workspace ?? ""} template · ${t.updatedBy}` : ""}</small>
+              <span className="tyk">
+                <TypeIcon type={t.type} size={12} />
+                {typeOf(t.type).label}
+              </span>
             </button>
           ))}
         </div>
@@ -871,6 +890,7 @@ function PhoneHome({ recent, favs, onSearch, checklist }: { recent: Card[]; favs
 
 /** The setup checklist for admins (1c, 3a), until each item is done or it is dismissed. */
 function Checklist() {
+  const { me } = useApp();
   const [c, setC] = useState<Record<string, boolean> | null>(null);
   useEffect(() => {
     api.get<Record<string, boolean>>("/admin/checklist").then(setC, () => {});
@@ -879,7 +899,7 @@ function Checklist() {
   const items: [string, string, string][] = [
     ["account", "Create your account", "/"],
     ["invite", "Invite people", "/admin/members"],
-    ["signIn", "Choose sign-in rules", "/admin/settings"],
+    ["signIn", "Choose sign-in methods", "/admin/settings"],
     ["email", "Set up e-mail (optional)", "/admin/settings"],
     ["backup", "Set up backups", "/admin/settings"],
   ];
@@ -888,7 +908,7 @@ function Checklist() {
   return (
     <div className="chkl" role="region" aria-label="Finish setting up">
       <span style={{ display: "flex", flexDirection: "column", gap: ".125rem" }}>
-        <b>Finish setting up</b>
+        <b>Finish setting up {me.org.name}</b>
         <span className="pr">
           {done} of {items.length} done
         </span>
