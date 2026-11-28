@@ -2329,13 +2329,17 @@ export function SheetBlock({ doc, blockId, env, awareness, chart: ChartView }: P
         <div className="ocsh" aria-hidden="true"><div className="ocsh-load">Open in full screen</div></div>
         {createPortal(
           <div className="ocsh-full" role="dialog" aria-modal="true" aria-label={`Spreadsheet, ${view.name}`} data-sheet-block={blockId}>
-            <div className="ocsh-h" style={{ minHeight: "3.25rem", gap: ".625rem", padding: "0 .75rem" }}>
-              {app ? null : <button className="ocsh-btn" onClick={toggleFull} title="Close (Ctrl Shift E)"><X size={15} />Close</button>}
-              <span className="ocsh-hi"><SheetIcon size={15} /></span>
-              <span className="ocsh-tt">Spreadsheet</span>
-              <span className="ocsh-grow" />
-              {canEdit ? null : <span className="ocsh-tbt"><Lock size={13} /> View only</span>}
-            </div>
+            {/* WSUX-27 (13c): a spreadsheet file is the grid under the host's header, with no title row;
+                view-only keeps a slim row that says so. */}
+            {app && canEdit ? null : (
+              <div className="ocsh-h" style={{ minHeight: app ? "2.25rem" : "3.25rem", gap: ".625rem", padding: "0 .75rem" }}>
+                {app ? null : <button className="ocsh-btn" onClick={toggleFull} title="Close (Ctrl Shift E)"><X size={15} />Close</button>}
+                {app ? null : <span className="ocsh-hi"><SheetIcon size={15} /></span>}
+                {app ? null : <span className="ocsh-tt">Spreadsheet</span>}
+                <span className="ocsh-grow" />
+                {canEdit ? null : <span className="ocsh-tbt"><Lock size={13} /> View only</span>}
+              </div>
+            )}
             {phone ? null : toolbar}
             {fxBar}
             {findBar}

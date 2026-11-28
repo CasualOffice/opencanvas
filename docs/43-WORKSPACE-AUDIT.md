@@ -93,6 +93,11 @@ Each fix has a test that was seen failing first: Playwright in `e2e/specs/ws-dem
   countdown moves under the name). No page scrolls sideways at 320 px: the bars and the settings page list wrap.
   Wording: invites "Member", "Expires 5 Dec"; the members-create line; a one-line demo banner on phones; inbox items
   about no file are not links; "Finish setting up Acme", "Choose sign-in methods". Tests: `WSUX-21` … `WSUX-28..32`.
+- **WSUX-27** (batch 5, editor). In app mode a spreadsheet file has no "Spreadsheet" title row: the toolbar, formula
+  bar, grid and tabs sit right under the host's header (13c); read-only keeps a slim row that says "View only". A database
+  file hides its block header (name and row count), so it opens on its views (13e); the whiteboard already had no title
+  row (13d) and the test keeps it that way. `web/packages/sheet/src/SheetBlock.tsx`, `web/packages/editor/src/styles/app.css`;
+  test `WSUX-27` in ws-demo.spec.ts.
 
 ## 3. For the owner
 
