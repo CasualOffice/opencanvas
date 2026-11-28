@@ -165,7 +165,7 @@ impl Secrets {
         let pt = self
             .seal_key()
             .decrypt(
-                aes_gcm::Nonce::from_slice(nonce),
+                &aes_gcm::Nonce::from(<[u8; 12]>::try_from(nonce).expect("split at 12")),
                 Payload {
                     msg: ct,
                     aad: aad.as_bytes(),
