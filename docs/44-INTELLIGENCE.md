@@ -1,6 +1,6 @@
 # 44 — Intelligence: local ML first, light and configurable
 
-**Status:** Proposed 2026-11-29 (ADR-086). Research: the report "OpenCanvas local ML and MCP" (kept
+**Status:** Proposed 2026-11-29 (ADR-086); owner direction 2026-11-29: AI and ML live in a sidecar, as plugins, configurable. Research: the report "OpenCanvas local ML and MCP" (kept
 locally under `reports/`; its sources are summarised in §6).
 
 ## 1. Owner constraints
@@ -16,32 +16,42 @@ locally under `reports/`; its sources are summarised in §6).
 4. **Privacy:** nothing leaves the deployment unless the operator points a feature at an external
    endpoint, and the admin UI says so.
 
-## 2. Architecture
+## 2. Architecture: the intelligence sidecar (owner direction 2026-11-29)
 
-- **Three tiers, each optional and independent.**
-  1. *Deterministic* (no model, always light): shape recognition from strokes, sketch-to-diagram
-     on live strokes, auto-layout (ELK in a Web Worker), column type inference and value
-     clustering (fingerprint, n-gram), outliers (MAD/IQR), forecasting (ETS/Theta/Croston),
-     Flash Fill (BlinkFill), chart suggestions (Draco-style rules), resource levelling, Aho–Corasick
-     unlinked mentions, MinHash near-duplicates, language detection, regex+checksum PII.
-     Compiled in, small, on by default where a host enables the surrounding feature.
-  2. *Local model* (opt-in): embeddings (search, related content, link ranking, auto-tags, topic
-     labels), OCR, alt-text, speech-to-text, PII NER. Runs behind a Cargo feature `ml` with ONNX
-     Runtime (`ort`) on the server, or Transformers.js in the browser, loading **operator-chosen**
-     model files.
-  3. *Generative* (opt-in): abstractive summaries, natural language to formula, zero-shot tags,
-     photo-to-diagram, explanatory alt-text. Always an external endpoint the operator configures
-     (the existing assistant provider settings); never bundled.
-- **Sidecar option.** Model tiers can run in a separate process (`opencanvas-ml`) reached over
-  loopback HTTP, so the main server stays small and an operator can scale or drop it independently.
-  The same HTTP shape lets an operator point at their own service instead.
-- **Model manifest, not bundled weights.** `[ml.models.<name>]` gives a source (URL or path), a
-  SHA-256, the licence id and attribution text, and the runtime. Files download lazily on first use
-  after an admin enables the feature, are verified, and are cached under the data directory.
-  Browsers fetch model files from the OpenCanvas server, never from a third party.
-- **Per-feature config** (`[ml.features.<feature>]`): `mode = "off" | "builtin" | "local" |
-  "endpoint"`, `model = "<name>"` or `endpoint = "<url>"`, limits (max input, timeout, rate). Hosts
-  can further switch features off per tenant (`[host.ml]`).
+**The main service carries no AI or ML.** All model-based and generative work runs in a separate
+service, `opencanvas-intelligence`, so the main server stays small, deployments that do not want AI
+never run it, and AI can scale on its own hardware (CPU or GPU nodes) independently of the
+collaboration servers.
+
+- **One documented contract.** The main server talks to the sidecar over HTTP (`docs/05` gains an
+  "Intelligence API" section): `embed`, `search/rank`, `classify`, `extract` (OCR, PII), `transcribe`,
+  `caption`, `forecast`, `generate`, each with limits and a capabilities endpoint. The main server
+  only asks; if no sidecar is configured, every intelligence feature is simply absent from the UI.
+- **Bring your own.** Because it is a contract, an operator can replace the sidecar entirely with
+  their own service, or point single capabilities at an external endpoint (OpenAI-compatible,
+  Ollama, llama.cpp `llama-server`, an embeddings service).
+- **Providers are plugins.** Inside the sidecar each capability is served by a provider plugin,
+  packaged and signed like other v0.5 plugins (ADR-083/084): built-in providers (ONNX Runtime models,
+  classic statistics such as ETS forecasting and MAD outliers), community providers, or an operator's
+  own. Plugins declare the capabilities they serve, their models (with SHA-256, licence and
+  attribution) and their resource needs.
+- **Configurable per capability.** The operator chooses, per capability: off, which provider
+  plugin, which model, or which external endpoint; plus limits (input size, timeout, rate,
+  concurrency). Hosts can switch capabilities off per tenant (`[host.ml]`). Nothing is hard-coded;
+  the research's suggested models (§3) are documented defaults only.
+- **No bundled weights.** Model files are listed in a manifest and downloaded lazily by the sidecar
+  when a capability is enabled, verified, and cached on the sidecar's own volume. Browsers that run
+  a model locally fetch it from the deployment, never from a third party.
+- **What stays outside the sidecar.** Only small, model-free UI helpers that must react instantly
+  in the editor, such as tidying a pen stroke into a shape and graph auto-layout, which are part of
+  the whiteboard itself. Everything else, including the existing assistant's model calls, moves
+  behind the sidecar.
+- **The existing assistant and MCP.** The MCP endpoint stays in the main server, because it is an
+  API onto canvases, not a model. The assistant's model provider calls move to the sidecar's
+  `generate` capability, so the main server holds no model or provider SDK code.
+- **Scaling.** The sidecar is stateless apart from its model cache: run one per node, or a pool
+  behind a load balancer; GPU nodes only where generative or speech capabilities need them. The
+  Helm chart and the Workspace compose file gain an optional `intelligence` service.
 
 ## 3. Feature map (summary of the research)
 
@@ -71,16 +81,20 @@ features fall back to on-the-fly computation or are unavailable. Owner decision 
 
 ## 5. Phases
 
+0. **Sidecar skeleton:** the Intelligence API contract in docs/05, the `opencanvas-intelligence`
+   service with the provider-plugin interface, per-capability config, model manifest and lazy
+   download, the capabilities endpoint, and the main server's client (absent sidecar = features
+   hidden). Move the assistant's model calls behind `generate`.
 1. **MCP hardening** (spec 2026-07-28 gaps): error code for `resources/read`, `ttlMs`/`cacheScope`,
    confirmation step before writes, a step-up scope for `canvas_automation_save`, untrusted-content
    marking of document text in tool results.
-2. **Deterministic wins** (no model, no size cost): shapes, sketch-to-diagram, ELK layout, import
+2. **Deterministic wins** (model-free; in the sidecar as built-in providers, except the editor-side stroke and layout helpers): shapes, sketch-to-diagram, ELK layout, import
    cleaning and type inference, outliers, forecasting, Flash Fill, chart suggestions, unlinked
    mentions, near-duplicates, language detection, regex PII.
-3. **Embedding backbone** behind `ml` (opt-in): config, manifest, lazy download, search and related
+3. **Embedding backbone** as a sidecar provider plugin (opt-in): search and related
    content, link ranking, auto-tags, topic labels.
-4. **Media and generative** (opt-in): OCR, alt-text, speech-to-text (sidecar), generative features
-   through the configured endpoint.
+4. **Media and generative** provider plugins (opt-in): OCR, alt-text, speech-to-text, generative
+   features through a configured endpoint.
 
 Each phase measures binary, image and memory size before and after; the default build's size must
 not grow beyond the deterministic code.

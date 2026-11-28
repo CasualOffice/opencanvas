@@ -378,6 +378,7 @@ ADR-085 Proposed. Sizes: S ≤ 2 days, M ≤ 1 week, L ≤ 3 weeks. Every UI row
 | ID | Item | Status | Notes |
 |---|---|---|---|
 | ML-01 | Intelligence plan and ADR-086 (docs/44): light, configurable, local ML first | Review | Owner approval needed, including docs/44 §4 derived data |
+| ML-00 | Phase 0: `opencanvas-intelligence` sidecar, Intelligence API contract (docs/05), provider-plugin interface (ADR-083/084), per-capability config, model manifest and lazy download, main-server client (no sidecar = features hidden); assistant model calls move behind `generate`; Helm and compose optional service | Todo | owner direction 2026-11-29 |
 | ML-02 | Phase 1: MCP to spec 2026-07-28 (error code, cache hints, confirm-before-write, step-up scope for automation saves, untrusted-content marking) | Todo | docs/44 §5 |
 | ML-03 | Phase 2: deterministic features (shapes, sketch-to-diagram, ELK layout, import cleaning, outliers, forecasting, Flash Fill, chart suggestions, unlinked mentions, near-duplicates, language detection, regex PII) | Todo | needs prototypes for new UI (ADR-011) |
 | ML-04 | Phase 3: `[ml]` config, model manifest, lazy download, embedding backbone (search, related, link ranking, auto-tags, topic labels) | Todo | opt-in |
