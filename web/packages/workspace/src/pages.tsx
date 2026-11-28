@@ -5,13 +5,8 @@
 // person's own page.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-<<<<<<< HEAD
-import { AtSign, Bell, Folder, Info, Link2, Lock, Search, Share, Trash2, Undo2, UserPlus, Users } from "lucide-react";
-import { ago, api, DEMO, TYPES } from "./api";
-=======
 import { AtSign, Bell, Folder, Info, Link2, Lock, Search, Send, Share, Trash2, Undo2, UserPlus, Users } from "lucide-react";
-import { ago, api, TYPES } from "./api";
->>>>>>> d6a4fa7
+import { ago, api, DEMO, TYPES } from "./api";
 import { addPasskey, deviceName, passkeysSupported } from "./passkey";
 import { go, link, onLink, signOutTo } from "./router";
 import { useApp } from "./shell";
