@@ -369,6 +369,19 @@ export function MenuHost({ children }: { children: ReactNode }) {
 
 const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width: 48em)").matches;
 
+/** True at phone widths (48em, as app.css), following resizes: for layouts that differ, not just restyle. */
+export function usePhone(): boolean {
+  const [p, setP] = useState(isPhone);
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return;
+    const m = matchMedia("(max-width: 48em)");
+    const on = () => setP(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return p;
+}
+
 function ContextMenu({ req, onClose }: { req: MenuReq; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);

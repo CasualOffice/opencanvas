@@ -420,7 +420,7 @@ function VersionPanel({ file, onClose }: { file: Card; onClose: () => void }) {
   );
 }
 
-export function FilePage({ id, onToggleSidebar, onType }: { id: string; onToggleSidebar: () => void; onType?: (id: string, type: string) => void }) {
+export function FilePage({ id, onToggleSidebar, onType }: { id: string; onToggleSidebar: () => void; onType?: (id: string, type: string, place?: { workspaceId: string; folderId: string | null }) => void }) {
   const { me, reload } = useApp();
   const toast = useToast();
   const [file, setFile] = useState<Card | null>(null);
@@ -438,7 +438,7 @@ export function FilePage({ id, onToggleSidebar, onType }: { id: string; onToggle
   const load = useCallback(async () => {
     const r = await api.get<{ canvas: Card; location: string }>(`/canvases/${id}`);
     setFile(r.canvas);
-    onType?.(r.canvas.id, r.canvas.type);
+    onType?.(r.canvas.id, r.canvas.type, { workspaceId: r.canvas.workspaceId, folderId: r.canvas.folderId });
     setLocation(r.location);
     return r.canvas;
   }, [id, onType]);

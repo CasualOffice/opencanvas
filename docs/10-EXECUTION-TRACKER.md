@@ -434,17 +434,17 @@ define are in docs/43 §3.
 | WSUX-06 | P1: share dialog lets you demote or remove yourself | Done | Batch 2; 5a |
 | WSUX-07 | P1: file More menu ignores Escape, outside clicks and arrows | Done | Batch 1 (the shared menu) |
 | WSUX-08 | P1: avatar contrast in dark mode (axe) | Done | Batch 2 |
-| WSUX-09 | P1: phone Home does not match 10a | Todo | |
+| WSUX-09 | P1: phone Home does not match 10a | Done | Batch 3 |
 | WSUX-10 | P1: spreadsheet files start with the sidebar open | Done | Batch 2; 13c |
 | WSUX-11 | P1: dialogs re-focus their first field on every render | Done | Batch 1 |
 | WSUX-12 | P2: starred stars are not filled | Done | Batch 2 |
 | WSUX-13 | P2: demo Settings › Backups shows the MySQL text | Done | Batch 2 |
 | WSUX-14 | P2: demo marks every opened file as edited | Done | Batch 2 |
-| WSUX-15 | P2: sidebar lacks New workspace and Templates | Todo | 3a |
-| WSUX-16 | P2: Home lacks the Sort menu | Todo | 3a |
-| WSUX-17 | P2: Home header lacks the notifications bell | Todo | 3a |
-| WSUX-18 | P2: sidebar is not an ARIA tree; open file's place not shown | Todo | 12 |
-| WSUX-19 | P2: G-then and S shortcuts missing | Todo | 12 |
+| WSUX-15 | P2: sidebar lacks New workspace and Templates | Done | Batch 3; 3a |
+| WSUX-16 | P2: Home lacks the Sort menu | Done | Batch 3; 3a |
+| WSUX-17 | P2: Home header lacks the notifications bell | Done | Batch 3; 3a |
+| WSUX-18 | P2: sidebar is not an ARIA tree; open file's place not shown | Done | Batch 3; 12 |
+| WSUX-19 | P2: G-then and S shortcuts missing | Done | Batch 3; 12 |
 | WSUX-20 | P2: organisation switcher does nothing | Owner | docs/43 §3 |
 | WSUX-21 | P2: share dialog: Share button, avatar colours, inherited source | Todo | 5a |
 | WSUX-22 | P2: template dialog: place picker, template type | Todo | 3b |
@@ -458,7 +458,7 @@ define are in docs/43 §3.
 | WSUX-30 | P3: demo banner too tall on phones | Todo | |
 | WSUX-31 | P3: inbox items without a file link to # | Todo | |
 | WSUX-32 | P3: checklist wording | Todo | 3a |
-| WSUX-33 | P3: Favourites hint vs order | Todo | |
+| WSUX-33 | P3: Favourites hint vs order | Done | Batch 3 |
 
 ## Board audit fixes ([docs/41](41-BOARD-AUDIT.md))
 
