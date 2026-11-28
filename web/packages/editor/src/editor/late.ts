@@ -13,10 +13,11 @@ import { getExtensionField, pasteRulesPlugin, type Editor, type PasteRule } from
 import { Link } from "@tiptap/extension-link";
 import { dropCursor } from "@tiptap/pm/dropcursor";
 import { gapCursor } from "@tiptap/pm/gapcursor";
-import { PluginKey, type Plugin } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import Suggestion from "@tiptap/suggestion";
 import { LINK_OPTIONS } from "./link";
-import { suggestRender } from "./suggest";
+import { suggestRender, suggestStore, type SuggestState } from "./suggest";
 import type { Editor as CoreEditor, Range } from "@tiptap/core";
 import { insertCtx, insertKey } from "./insert/controller";
 import { nothingToInsert } from "./insert/model";
@@ -68,12 +69,56 @@ function linkPlugins(editor: Editor): Plugin[] {
   return plugins;
 }
 
+/** A suggestion whose open menu survives a reconfigure. Code that loads after first paint
+ *  registers plugins of its own (links: three, the assistant, tables, code highlighting); each
+ *  `registerPlugin` destroys every plugin view, and the suggestion view's `destroy` closes its
+ *  menu and aborts the item fetch. The plugin state survives (still active, same query), so the
+ *  new view sees no change and the menu stays closed until the query changes: "Owner @Ravi"
+ *  typed, members fetched, no picker (RLB-04-Q1, p-people on CI). The new view replays the start
+ *  when the old one was showing its menu (not after Escape) and the state is still active. */
+function keepOpen(plugin: Plugin, key: PluginKey, kind: SuggestState["kind"]): Plugin {
+  const make = plugin.spec.view;
+  if (!make) return plugin;
+  let wasOpen = false;
+  return new Plugin({
+    ...plugin.spec,
+    view: (view: EditorView) => {
+      const inner = make(view);
+      const st = key.getState(view.state) as { active?: boolean } | undefined;
+      if (wasOpen && st?.active) {
+        // The suggestion view compares the previous state's plugin state with the current one:
+        // one that was not active makes it start again (menu, item fetch), as on the "@" keystroke.
+        const before = Object.create(view.state) as EditorState;
+        const field = (key as unknown as { key: string }).key;
+        (before as unknown as Record<string, unknown>)[field] = { ...st, active: false, query: null, text: null, range: { from: 0, to: 0 } };
+        queueMicrotask(() => {
+          if (!view.isDestroyed && (key.getState(view.state) as { active?: boolean } | undefined)?.active) void inner.update?.(view, before);
+        });
+      }
+      wasOpen = false;
+      return {
+        ...inner,
+        destroy: () => {
+          const s = suggestStore.get();
+          wasOpen = !!s && s.kind === kind && s.editor?.view === view;
+          inner.destroy?.();
+        },
+      };
+    },
+  });
+}
+
 function slashPlugin(editor: Editor): Plugin {
   // INS-01: the insert menu (insert/) draws its own bands and results from the query; goal
   // phrases have spaces ("/track tasks"). With only Text to insert there is no menu (5d).
+  const key = new PluginKey("slash");
+  return keepOpen(slashSuggestion(editor, key), key, "slash");
+}
+
+function slashSuggestion(editor: Editor, key: PluginKey): Plugin {
   return Suggestion<InsertRun, InsertRun>({
     editor,
-    pluginKey: new PluginKey("slash"),
+    pluginKey: key,
     char: "/",
     allowSpaces: true,
     allow: ({ state, range }) => {
@@ -88,9 +133,14 @@ function slashPlugin(editor: Editor): Plugin {
 
 /** Same behaviour as @tiptap/extension-mention's default suggestion. */
 function mentionPlugin(editor: Editor, search: (q: string) => Promise<MentionItem[]>): Plugin {
+  const key = new PluginKey("mention");
+  return keepOpen(mentionSuggestion(editor, search, key), key, "mention");
+}
+
+function mentionSuggestion(editor: Editor, search: (q: string) => Promise<MentionItem[]>, key: PluginKey): Plugin {
   return Suggestion<MentionItem, MentionItem>({
     editor,
-    pluginKey: new PluginKey("mention"),
+    pluginKey: key,
     char: "@",
     // People first (the host's list), then dates; a date word ("tod", "tomorrow") puts dates first.
     items: async ({ query }) => {

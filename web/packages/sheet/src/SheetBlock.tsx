@@ -201,11 +201,15 @@ const remPx = () => {
 };
 
 /** Re-renders on every change to this block (local or remote) and keeps the engine in step. */
-function useBlock(doc: Y.Doc, blockId: string, toast: BlockEnv["toast"], onRefLost?: (keys: string[]) => void) {
+export function useBlock(doc: Y.Doc, blockId: string, toast: BlockEnv["toast"], onRefLost?: (keys: string[]) => void) {
   const lostRef = useRef(onRefLost);
   lostRef.current = onRefLost;
   const [version, bump] = useReducer((n: number) => n + 1, 0);
   const [engine, setEngine] = useState<SheetEngine | null>(null);
+  // The observer reads the engine from here, not from render state: an edit that arrives after
+  // the engine read the sheet and before React re-renders with it must still reach the engine
+  // (a remote fill-down never got a value on CI, sheet-block :86, RLB-04).
+  const engineRef = useRef<SheetEngine | null>(null);
   const shown = useRef(new Map<string, string>());
   const toastRef = useRef(toast);
   toastRef.current = toast;
@@ -227,6 +231,7 @@ function useBlock(doc: Y.Doc, blockId: string, toast: BlockEnv["toast"], onRefLo
       (e) => {
         if (off) return;
         got = e;
+        engineRef.current = e;
         reopen(e);
         setEngine(e);
       },
@@ -234,6 +239,7 @@ function useBlock(doc: Y.Doc, blockId: string, toast: BlockEnv["toast"], onRefLo
     );
     return () => {
       off = true;
+      engineRef.current = null;
       try {
         got?.close(blockId);
       } catch {
@@ -266,6 +272,7 @@ function useBlock(doc: Y.Doc, blockId: string, toast: BlockEnv["toast"], onRefLo
         structural = true;
       }
       if (!mine) return;
+      const engine = engineRef.current;
       if (engine) {
         if (structural) {
           // A change from someone else (live, or merged on reconnect) that turns formulas into
@@ -295,7 +302,7 @@ function useBlock(doc: Y.Doc, blockId: string, toast: BlockEnv["toast"], onRefLo
     };
     root.observeDeep(h);
     return () => root.unobserveDeep(h);
-  }, [doc, blockId, engine, reopen]);
+  }, [doc, blockId, reopen]);
   return { version, engine, shown };
 }
 
