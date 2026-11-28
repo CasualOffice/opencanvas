@@ -103,7 +103,8 @@ docker exec -it opencanvas opencanvas-workspace admin reset-password owner@examp
 A passkey signs you in with your device (Touch ID, Windows Hello, a phone, a security key) instead
 of a password. Add one on the **You** page, under **Passkeys**; you can add several and name them. On the sign-in
 page, *Sign in with a passkey* (or the browser's autofill) uses it. You cannot remove your last way
-of signing in.
+of signing in. Keys made with ES256, EdDSA (Ed25519) or RS256 work; RS256 is what older Windows
+Hello devices make.
 
 Passkeys are bound to the public address. Browsers allow them only over HTTPS or on `localhost`,
 so set `WS_PUBLIC_URL` to the real `https://` address before people register passkeys; passkeys
