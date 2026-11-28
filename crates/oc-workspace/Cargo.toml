@@ -50,11 +50,16 @@ rsa.workspace = true
 ed25519-dalek = { version = "3", default-features = false }
 # E-mail (WS-08): SMTP with rustls (ring, WebPKI roots); no native TLS, no pool.
 lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots", "builder"] }
+# Backups (WS-20): one .tar.zst of the database copy and the files.
+tar = { version = "0.4", default-features = false }
+zstd = { version = "0.14", default-features = false }
+# Download of a backup (ServeFile through oneshot).
+tower = { version = "0.5", features = ["util"] }
+# The SMTP password at rest (AES-256-GCM), as the engine seals its secrets; already in the tree.
+aes-gcm.workspace = true
 tikv-jemallocator = { version = "0.6.1", optional = true }
 
 [features]
 default = ["jemalloc"]
 jemalloc = ["dep:tikv-jemallocator", "oc-server/jemalloc"]
 
-[dev-dependencies]
-tower = { version = "0.5", features = ["util"] }

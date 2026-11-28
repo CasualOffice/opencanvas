@@ -55,16 +55,19 @@ What you get:
 - **Search** across titles and content (⌘K), filtered to what each person may open.
 - **Trash and version history.** Deleted files are kept 30 days; history keeps every save for a
   day, then thins out, and named versions forever.
-- **Passkeys** as well as passwords, invite links, and admin reset links.
+- **Passkeys** (ES256, EdDSA and RS256, so older Windows Hello works) as well as passwords,
+  invite links, and admin reset links; optional SMTP e-mail for invites, resets and share notices.
 - **Admin.** Members, teams, invites, branding, sign-in rules, public-link policy, retention and
   backups, in the app.
 
 For production, [`deploy/workspace/compose.yml`](deploy/workspace/compose.yml) runs the same image
 as a Workspace and two engine nodes, with MariaDB, Redis and nginx in front.
 
-Current limits, honestly: **no single sign-on (SSO) yet** (it is on the backlog), **e-mail is not
-sent yet** (invites and password resets are links you copy), and **backups are manual** (*Back up
-now* in Settings, or copy the `/data` volume; there is no schedule or one-command restore yet).
+Current limits, honestly: **no single sign-on (SSO) yet** (it is on the backlog); **e-mail is
+optional and covers invites, password resets and share notices** (no mention e-mails); and
+**backups go to the data volume only** (a daily or weekly `.tar.zst` with retention, a download in
+Settings and `opencanvas-workspace admin restore`, but no S3 target, the secrets folder is kept
+separately, and with MySQL or MariaDB you use the database's own tools).
 The [Workspace guide](docs/42-WORKSPACE-GUIDE.md) covers install, setup, invites, sharing, backups,
 upgrades and every `WS_*` setting; the design is in [docs/40](docs/40-WORKSPACE.md).
 

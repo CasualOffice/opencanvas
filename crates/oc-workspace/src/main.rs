@@ -8,6 +8,7 @@
 //!
 //!   opencanvas-workspace [serve] [--role all|workspace|engine]
 //!   opencanvas-workspace admin reset-password <email>     # prints a one-time reset link
+//!   opencanvas-workspace admin restore <file> [--force]  # puts a backup back (server stopped)
 
 use std::net::SocketAddr;
 
@@ -126,7 +127,36 @@ async fn admin(cfg: WsConfig, secrets: Secrets, args: &[String]) -> anyhow::Resu
             println!("Reset link for {email} (valid 24 hours, single use):\n{url}");
             Ok(())
         }
-        _ => anyhow::bail!("usage: opencanvas-workspace admin reset-password <email>"),
+        (Some("restore"), Some(_)) => {
+            let force = args[1..].iter().any(|a| a == "--force");
+            let file = args[1..]
+                .iter()
+                .find(|a| !a.starts_with("--"))
+                .ok_or_else(|| {
+                    anyhow::anyhow!("usage: opencanvas-workspace admin restore <file> [--force]")
+                })?;
+            let r = oc_workspace::backup::restore(&cfg, std::path::Path::new(file), force).await?;
+            println!(
+                "Restored the backup made {} by OpenCanvas Workspace {} into {}.",
+                r.manifest["createdAt"]
+                    .as_i64()
+                    .map(oc_workspace::util::rfc3339)
+                    .unwrap_or_default(),
+                r.manifest["version"].as_str().unwrap_or("?"),
+                r.database.display()
+            );
+            if let Some(a) = r.moved_aside {
+                println!("The data that was there is in {}.", a.display());
+            }
+            println!(
+                "Keep the secrets folder ({}) from the old server: without it everyone signs in again.",
+                cfg.secrets_dir().display()
+            );
+            Ok(())
+        }
+        _ => anyhow::bail!(
+            "usage: opencanvas-workspace admin reset-password <email>\n       opencanvas-workspace admin restore <file> [--force]"
+        ),
     }
 }
 
@@ -138,6 +168,7 @@ async fn serve(cfg: WsConfig, secrets: Secrets, role: Role) -> anyhow::Result<()
     let ws = if role != Role::Engine {
         let ws = oc_workspace::WsState::new(cfg.clone(), secrets.clone()).await?;
         oc_workspace::jobs::spawn(ws.clone());
+        oc_workspace::backup::spawn(ws.clone());
         Some(ws)
     } else {
         None

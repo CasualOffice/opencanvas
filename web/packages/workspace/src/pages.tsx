@@ -7,6 +7,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AtSign, Bell, Folder, Info, Link2, Lock, Search, Send, Share, Trash2, Undo2, UserPlus, Users } from "lucide-react";
 import { ago, api, DEMO, TYPES } from "./api";
+import { Archive, AtSign, Bell, Check, Download, Folder, Info, Link2, Lock, RefreshCw, Search, Send, Share, Trash2, TriangleAlert, Undo2, UserPlus, Users } from "lucide-react";
+import { ago, api, TYPES } from "./api";
 import { addPasskey, deviceName, passkeysSupported } from "./passkey";
 import { go, link, onLink, signOutTo } from "./router";
 import { useApp } from "./shell";
@@ -626,50 +628,149 @@ interface Settings {
   accent: string;
   signInMessage: string;
   smtp: { enabled: boolean; host: string; port: number; security: string; username: string; password: string; hasPassword: boolean; from: string };
+  backups: { enabled: boolean; schedule: string; hour: number; keep: number };
 }
 
-function Backups() {
+interface BackupList {
+  backups: { name: string; bytes: number; at: number; archive: boolean }[];
+  dir: string;
+  last: { at: number; ok: boolean; name?: string; bytes?: number; ms: number; error?: string } | null;
+  next: number | null;
+  database: string;
+}
+
+const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(1)} MB`);
+const utc = (ms: number) => new Date(ms).toLocaleString([], { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " UTC";
+
+function Backups({ s, save, R, Sw }: { s: Settings; save: (n: Settings) => void; R: (p: { b: string; sub: string; children: React.ReactNode }) => React.ReactElement; Sw: (p: { on: boolean; label: string; onChange: (v: boolean) => void }) => React.ReactElement }) {
   const toast = useToast();
-  const [list, setList] = useState<{ backups: { name: string; bytes: number }[]; dir: string } | null>(null);
+  const [list, setList] = useState<BackupList | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => api.get<NonNullable<typeof list>>("/admin/backups").then(setList, () => {}), []);
+  const load = useCallback(() => api.get<BackupList>("/admin/backups").then(setList, () => {}), []);
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, s.backups]);
   const now = async () => {
     setBusy(true);
     try {
       const r = await api.post<{ name: string; bytes: number }>("/admin/backups");
       await load();
-      toast(`Backup finished · ${(r.bytes / 1e6).toFixed(1)} MB`);
+      toast(`Backup finished · ${mb(r.bytes)}`);
     } catch (e) {
       toast((e as Error).message);
+      await load();
     } finally {
       setBusy(false);
     }
   };
+  const b = s.backups;
+  const set = (patch: Partial<Settings["backups"]>) => save({ ...s, backups: { ...b, ...patch } });
+  const last = list?.last;
+  if (list && list.database !== "sqlite")
+    return (
+      <>
+        <h3>Backups</h3>
+        <p className="hint">This server keeps its data in MySQL or MariaDB. Back up that database with its own tools (mysqldump or mariadb-dump) and the data volume's files/ folder, with the secrets folder.</p>
+      </>
+    );
   return (
     <>
       <h3>Backups</h3>
-      <p className="hint">A consistent copy of the database and every file, kept in the data volume ({list?.dir ?? "backups/"}). Copy it somewhere safe, with the volume's secrets folder.</p>
+      <p className="hint">
+        One file with the database, every canvas and version, and uploads. Restore with <code>opencanvas-workspace admin restore</code> into an empty volume.
+      </p>
       <div className="sec">
         <div className="sec-h">
-          {list?.backups.length ? `Last backup: ${list.backups[0]!.name}` : "No backup yet"}
+          Last backup
           <span className="sp" />
           <button className="btn pri" onClick={now} disabled={busy}>
+            {busy ? <RefreshCw size={14} /> : <Archive size={14} />}
             {busy ? "Backing up…" : "Back up now"}
           </button>
         </div>
-        {list?.backups.map((b) => (
-          <div className="sec-r" key={b.name}>
-            <span className="m">
-              <b>{b.name}</b>
-              <small>{(b.bytes / 1e6).toFixed(1)} MB</small>
-            </span>
-          </div>
-        ))}
+        {last ? (
+          <R
+            b={last.ok ? `${ago(last.at)} · ${mb(last.bytes ?? 0)}` : `${ago(last.at)} · failed`}
+            sub={last.ok ? `Finished in ${Math.max(1, Math.round(last.ms / 1000))} s · ${list?.dir}/${last.name}` : (last.error ?? "")}
+          >
+            {last.ok ? (
+              <span className="pill p-green">
+                <Check size={12} />
+                OK
+              </span>
+            ) : (
+              <span className="pill p-red">
+                <TriangleAlert size={12} />
+                Failed
+              </span>
+            )}
+          </R>
+        ) : (
+          <R b="No backup yet" sub={b.enabled && list?.next ? `The first one runs ${utc(list.next)}.` : "Back up now, or turn on automatic backups."}>
+            <span />
+          </R>
+        )}
       </div>
-      <p className="hint">Scheduled backups, S3 targets and restoring with <code>opencanvas-workspace restore</code> come next (WS-20). The secrets folder is not in these copies yet.</p>
+      <div className="sec">
+        <div className="sec-h">Schedule</div>
+        <R b="Automatic backups" sub={b.enabled && list?.next ? `Next: ${utc(list.next)}` : "Off"}>
+          <Sw on={b.enabled} label="Automatic backups" onChange={(v) => set({ enabled: v })} />
+        </R>
+        {b.enabled && (
+          <>
+            <R b="When" sub="Server time (UTC).">
+              <span style={{ display: "flex", gap: ".5rem" }}>
+                <select className="rsel" aria-label="How often" value={b.schedule} onChange={(e) => set({ schedule: e.target.value })}>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly, Sunday</option>
+                </select>
+                <select className="rsel" aria-label="At" value={b.hour} onChange={(e) => set({ hour: Number(e.target.value) })}>
+                  {Array.from({ length: 24 }, (_, h) => (
+                    <option key={h} value={h}>{`${String(h).padStart(2, "0")}:00`}</option>
+                  ))}
+                </select>
+              </span>
+            </R>
+            <R b="Keep" sub="Older backups are removed.">
+              <select className="rsel" aria-label="Keep" value={b.keep} onChange={(e) => set({ keep: Number(e.target.value) })}>
+                {[...new Set([7, 14, 30, b.keep])].sort((x, y) => x - y).map((n) => (
+                  <option key={n} value={n}>{`${n} backups`}</option>
+                ))}
+              </select>
+            </R>
+          </>
+        )}
+        <R b="Where" sub={`Data volume (${list?.dir ?? "backups"})`}>
+          <span />
+        </R>
+        <R b="Secrets" sub="Not in the backup. Keep the volume's secrets folder with it: without it, a restored server signs everyone out and cannot read unsaved edits.">
+          <span className="pill p-amber">
+            <Lock size={12} />
+            Separate
+          </span>
+        </R>
+      </div>
+      <div className="inv" style={{ background: "var(--sunk)" }}>
+        <Info size={16} />
+        <span>Backups on the same disk do not survive losing the disk. Download them or copy them elsewhere.</span>
+      </div>
+      {!!list?.backups.length && (
+        <div className="sec">
+          <div className="sec-h">Backups</div>
+          {list.backups.map((x) => (
+            <R b={x.name} sub={`${ago(x.at)} · ${mb(x.bytes)}${x.archive ? "" : " · folder"}`} key={x.name}>
+              {x.archive ? (
+                <a className="btn sec" href={`/api/ws/admin/backups/${encodeURIComponent(x.name)}`} download={x.name} aria-label={`Download ${x.name}`}>
+                  <Download size={14} />
+                  Download
+                </a>
+              ) : (
+                <span />
+              )}
+            </R>
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -891,7 +992,7 @@ export function SettingsPage() {
               </div>
             </>
           )}
-          {pg === "backups" && <Backups />}
+          {pg === "backups" && <Backups s={s} save={save} R={R} Sw={Sw} />}
           {pg === "storage" && (
             <>
               <h3>Storage and retention</h3>

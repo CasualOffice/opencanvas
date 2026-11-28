@@ -113,9 +113,101 @@ impl Secrets {
     }
 }
 
+const SEALED: &str = "enc:v1:";
+
+impl Secrets {
+    /// The AES-256-GCM key for values stored sealed in the database (the SMTP password): derived
+    /// from the token key, so it lives only in `<data>/secrets` (or the environment).
+    fn seal_key(&self) -> aes_gcm::Aes256Gcm {
+        use aes_gcm::KeyInit;
+        use hmac::Mac;
+        let mut m = <hmac::Hmac<sha2::Sha256> as Mac>::new_from_slice(&self.token_key)
+            .expect("any key length");
+        m.update(b"opencanvas-workspace sealed values v1");
+        aes_gcm::Aes256Gcm::new_from_slice(&m.finalize().into_bytes()).expect("32 bytes")
+    }
+
+    /// Seals `plain` for the row named `aad` as `enc:v1:<base64(nonce, ciphertext, tag)>`; an
+    /// empty or already sealed value is returned as it is.
+    pub fn seal(&self, plain: &str, aad: &str) -> String {
+        use aes_gcm::aead::{Aead, AeadCore, OsRng, Payload};
+        if plain.is_empty() || plain.starts_with(SEALED) {
+            return plain.to_string();
+        }
+        let nonce = aes_gcm::Aes256Gcm::generate_nonce(&mut OsRng);
+        let ct = self
+            .seal_key()
+            .encrypt(
+                &nonce,
+                Payload {
+                    msg: plain.as_bytes(),
+                    aad: aad.as_bytes(),
+                },
+            )
+            .expect("AES-GCM does not fail on in-memory buffers");
+        let mut out = nonce.to_vec();
+        out.extend_from_slice(&ct);
+        format!("{SEALED}{}", b64(&out))
+    }
+
+    /// Opens a sealed value; a value stored before sealing existed passes through.
+    pub fn open(&self, stored: &str, aad: &str) -> anyhow::Result<String> {
+        use aes_gcm::aead::{Aead, Payload};
+        use base64::Engine;
+        let Some(raw) = stored.strip_prefix(SEALED) else {
+            return Ok(stored.to_string());
+        };
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(raw)
+            .context("sealed value is not base64")?;
+        anyhow::ensure!(bytes.len() >= 28, "sealed value too short");
+        let (nonce, ct) = bytes.split_at(12);
+        let pt = self
+            .seal_key()
+            .decrypt(
+                &aes_gcm::Nonce::from(<[u8; 12]>::try_from(nonce).expect("split at 12")),
+                Payload {
+                    msg: ct,
+                    aad: aad.as_bytes(),
+                },
+            )
+            .map_err(|_| {
+                anyhow::anyhow!(
+                    "cannot read a stored secret: the data folder's secrets/ changed. Enter it again"
+                )
+            })?;
+        String::from_utf8(pt).context("sealed value is not UTF-8")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sealed_values_round_trip_and_are_bound_to_their_row() {
+        let s = Secrets::for_tests();
+        let v = s.seal("secret-pass", "smtp.password");
+        assert!(
+            v.starts_with("enc:v1:") && !v.contains("secret-pass"),
+            "{v}"
+        );
+        assert_ne!(
+            v,
+            s.seal("secret-pass", "smtp.password"),
+            "a fresh nonce each time"
+        );
+        assert_eq!(s.open(&v, "smtp.password").unwrap(), "secret-pass");
+        assert!(s.open(&v, "other.row").is_err());
+        assert_eq!(s.open("plain", "smtp.password").unwrap(), "plain");
+        assert_eq!(s.seal(&v, "smtp.password"), v);
+        assert_eq!(s.seal("", "smtp.password"), "");
+        let other = Secrets {
+            token_key: vec![1u8; 32],
+            ..Secrets::for_tests()
+        };
+        assert!(other.open(&v, "smtp.password").is_err());
+    }
 
     #[test]
     fn secrets_are_generated_once_and_private() {
