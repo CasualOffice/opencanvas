@@ -34,9 +34,11 @@ impl T {
     async fn new() -> Self {
         let dir = std::env::temp_dir().join(format!("ws-flow-{}", oc_workspace::util::token(8)));
         std::fs::create_dir_all(&dir).unwrap();
-        let ws = WsState::new(WsConfig::for_tests(&dir), Secrets::for_tests())
-            .await
-            .unwrap();
+        let mut cfg = WsConfig::for_tests(&dir);
+        if let Ok(url) = std::env::var("WS_TEST_MYSQL_URL") {
+            cfg.database_url = fresh_mysql_db(&url).await;
+        }
+        let ws = WsState::new(cfg, Secrets::for_tests()).await.unwrap();
         T {
             app: oc_workspace::router(ws.clone()),
             ws,
@@ -179,6 +181,25 @@ impl T {
     fn cb_token(&self, file: &str, user: &str) -> String {
         oc_workspace::engine::callback_token(&self.ws.secrets.token_key, file, user)
     }
+}
+
+/// With `WS_TEST_MYSQL_URL` (for example `mysql://root:pw@127.0.0.1:33084/mysql`) every test
+/// runs on a new MySQL or MariaDB database of its own; SQLite otherwise.
+async fn fresh_mysql_db(url: &str) -> String {
+    sqlx::any::install_default_drivers();
+    let name = format!(
+        "ws_t_{}",
+        oc_workspace::util::token(8)
+            .to_lowercase()
+            .replace('-', "_")
+    );
+    let admin = sqlx::AnyPool::connect(url).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
+        .execute(&admin)
+        .await
+        .unwrap();
+    admin.close().await;
+    format!("{}/{name}", url.rsplit_once('/').unwrap().0)
 }
 
 fn ocanvas(title: &str, text: &str) -> Vec<u8> {
@@ -1147,12 +1168,12 @@ async fn setup_checklist_smtp_settings_and_backups() {
     let list = t.get("/api/ws/admin/backups", &owner).await;
     let first = &list.json["backups"][0];
     assert!(first["bytes"].as_i64().unwrap() > 0, "{:?}", list.json);
-    let dir =
+    let file =
         t.ws.cfg
             .data_dir
             .join("backups")
             .join(first["name"].as_str().unwrap());
-    assert!(dir.join("workspace.db").exists());
+    assert!(file.is_file() && file.to_string_lossy().ends_with(".tar.zst"));
     let c = t.get("/api/ws/admin/checklist", &owner).await;
     assert_eq!(
         (
@@ -1466,4 +1487,232 @@ async fn smtp_sends_invites_resets_and_share_notices() {
     );
     let r = t.post("/api/ws/admin/email/test", &owner, json!({})).await;
     assert_eq!(r.status, StatusCode::BAD_GATEWAY, "{:?}", r.json);
+}
+
+/// Sunday 2026-11-29 00:00 UTC.
+const SUNDAY: i64 = 1_795_910_400_000;
+const HOUR: i64 = 3_600_000;
+
+/// The names inside a `.tar.zst`.
+fn archive_names(bytes: &[u8]) -> Vec<String> {
+    let mut a = tar::Archive::new(zstd::Decoder::new(bytes).unwrap());
+    a.entries()
+        .unwrap()
+        .map(|e| e.unwrap().path().unwrap().to_string_lossy().into_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn backups_archive_schedule_download_and_restore() {
+    let t = T::new().await;
+    let owner = t.setup().await;
+    let wid = product_ws(&t, &owner).await;
+    let me = t.get("/api/ws/me", &owner).await.json["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let cid = t
+        .post(
+            "/api/ws/canvases",
+            &owner,
+            json!({"workspaceId": wid, "name": "Launch"}),
+        )
+        .await
+        .json["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let saved = ocanvas("Launch", "We launch the Workspace beta in January");
+    let r = t
+        .callback(
+            "PUT",
+            &format!("/api/ws/oc/files/{cid}"),
+            Some(&t.cb_token(&cid, &me)),
+            saved.clone(),
+            &[("if-match", "\"0\""), ("idempotency-key", "b1")],
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json);
+    // Back up now: one .tar.zst with the manifest, the database and the files.
+    let r = t.post("/api/ws/admin/backups", &owner, json!({})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json);
+    let name = r.json["name"].as_str().unwrap().to_string();
+    assert!(
+        name.starts_with("acme-") && name.ends_with(".tar.zst"),
+        "{name}"
+    );
+    let list = t.get("/api/ws/admin/backups", &owner).await;
+    assert_eq!(list.json["backups"][0]["name"], name.as_str());
+    assert_eq!(list.json["last"]["ok"], true, "{:?}", list.json);
+    assert_eq!(list.json["last"]["name"], name.as_str());
+    // The default schedule is daily at 02:00 UTC, keeping 14.
+    let s = t.get("/api/ws/admin/settings", &owner).await.json["settings"].clone();
+    assert_eq!(
+        s["backups"],
+        json!({"enabled": true, "schedule": "daily", "hour": 2, "keep": 14})
+    );
+    assert!(list.json["next"].as_i64().is_some(), "{:?}", list.json);
+    // Download: the same bytes, as a file.
+    let d = t
+        .get(&format!("/api/ws/admin/backups/{name}"), &owner)
+        .await;
+    assert_eq!(d.status, StatusCode::OK);
+    let on_disk = std::fs::read(t.ws.cfg.data_dir.join("backups").join(&name)).unwrap();
+    assert_eq!(d.bytes, on_disk);
+    let names = archive_names(&d.bytes);
+    for want in [
+        "manifest.json".to_string(),
+        "workspace.db".to_string(),
+        format!("files/canvases/{cid}/1.ocanvas"),
+    ] {
+        assert!(names.contains(&want), "{want} not in {names:?}");
+    }
+    for bad in ["..%2Fworkspace.db", "workspace.db", "nope.tar.zst"] {
+        assert_eq!(
+            t.get(&format!("/api/ws/admin/backups/{bad}"), &owner)
+                .await
+                .status,
+            StatusCode::NOT_FOUND,
+            "{bad}"
+        );
+    }
+    let (tom, _) = t
+        .member(&owner, "Tom Becker", "tom@acme.example", "member")
+        .await;
+    assert_eq!(
+        t.get(&format!("/api/ws/admin/backups/{name}"), &tom)
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    // Bad schedules are refused.
+    for (k, v) in [
+        ("schedule", json!("hourly")),
+        ("hour", json!(24)),
+        ("keep", json!(0)),
+    ] {
+        let mut bad = s.clone();
+        bad["backups"][k] = v;
+        assert_eq!(
+            t.put("/api/ws/admin/settings", &owner, bad).await.status,
+            StatusCode::BAD_REQUEST,
+            "{k}"
+        );
+    }
+    // Weekly on Sunday at 03:00, keeping 2.
+    let mut weekly = s.clone();
+    weekly["backups"] = json!({"enabled": true, "schedule": "weekly", "hour": 3, "keep": 2});
+    assert_eq!(
+        t.put("/api/ws/admin/settings", &owner, weekly).await.status,
+        StatusCode::OK
+    );
+    let b = oc_workspace::settings::Settings::load(&t.ws.db, &t.ws.cfg)
+        .await
+        .unwrap()
+        .0
+        .backups;
+    assert_eq!(
+        oc_workspace::backup::next_run(&b, SUNDAY),
+        Some(SUNDAY + 3 * HOUR)
+    );
+    assert_eq!(
+        oc_workspace::backup::next_run(&b, SUNDAY + 3 * HOUR),
+        Some(SUNDAY + 7 * 24 * HOUR + 3 * HOUR)
+    );
+    // The scheduler: the first tick only notes the time; each new slot makes one backup.
+    let tick = |now: i64| oc_workspace::backup::tick(&t.ws, now);
+    assert_eq!(tick(SUNDAY + 4 * HOUR).await.unwrap(), None);
+    assert_eq!(tick(SUNDAY + 5 * HOUR).await.unwrap(), None);
+    assert!(
+        tick(SUNDAY + 7 * 24 * HOUR + 3 * HOUR)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(tick(SUNDAY + 7 * 24 * HOUR + 4 * HOUR).await.unwrap(), None);
+    assert!(
+        tick(SUNDAY + 14 * 24 * HOUR + 3 * HOUR)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    // Keep 2: the oldest (the manual one) is gone.
+    let list = t.get("/api/ws/admin/backups", &owner).await;
+    let kept: Vec<&str> = list.json["backups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    assert!(!kept.contains(&name.as_str()), "{kept:?}");
+    // Off: no more backups and no next run.
+    let mut off = s.clone();
+    off["backups"]["enabled"] = json!(false);
+    t.put("/api/ws/admin/settings", &owner, off).await;
+    assert_eq!(
+        tick(SUNDAY + 21 * 24 * HOUR + 3 * HOUR).await.unwrap(),
+        None
+    );
+    assert!(t.get("/api/ws/admin/backups", &owner).await.json["next"].is_null());
+    // Restore into an empty data folder: the same people, files and bytes.
+    let archive = t.ws.cfg.data_dir.join("backups").join(kept[0]);
+    let dir = std::env::temp_dir().join(format!("ws-flow-{}", oc_workspace::util::token(8)));
+    let cfg = WsConfig::for_tests(&dir);
+    oc_workspace::backup::restore(&cfg, &archive, false)
+        .await
+        .unwrap();
+    let restored = WsState::new(cfg.clone(), Secrets::for_tests())
+        .await
+        .unwrap();
+    let app = oc_workspace::router(restored.clone());
+    let t2 = T {
+        app,
+        ws: restored,
+        _dir: dir.clone(),
+    };
+    let login = t2
+        .req(
+            "POST",
+            "/api/ws/auth/login",
+            None,
+            Some(json!({"email": "priya@acme.example", "password": "plum orbit lantern"})),
+            "127.0.0.1:5000",
+        )
+        .await;
+    assert_eq!(login.status, StatusCode::OK, "{:?}", login.json);
+    let r = t2
+        .callback(
+            "GET",
+            &format!("/api/ws/oc/files/{cid}"),
+            Some(&t2.cb_token(&cid, &me)),
+            vec![],
+            &[],
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.bytes, saved);
+    drop(t2);
+    // A folder that already has data is refused, unless forced; forcing keeps the old data aside.
+    let again = oc_workspace::backup::restore(&cfg, &archive, false).await;
+    assert!(
+        again
+            .as_ref()
+            .is_err_and(|e| e.to_string().contains("--force")),
+        "{again:?}"
+    );
+    let forced = oc_workspace::backup::restore(&cfg, &archive, true)
+        .await
+        .unwrap();
+    let aside = forced.moved_aside.expect("the old data is kept");
+    assert!(aside.join("workspace.db").exists());
+    // Not a backup: refused, nothing changed.
+    let junk = dir.join("junk.tar.zst");
+    std::fs::write(&junk, b"not an archive").unwrap();
+    assert!(
+        oc_workspace::backup::restore(&cfg, &junk, true)
+            .await
+            .is_err()
+    );
+    assert!(dir.join("workspace.db").exists());
 }

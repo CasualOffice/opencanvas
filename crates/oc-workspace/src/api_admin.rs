@@ -36,6 +36,7 @@ pub fn router() -> Router<Ws> {
         .route("/admin/checklist", get(checklist))
         .route("/admin/checklist/dismiss", post(dismiss_checklist))
         .route("/admin/backups", get(list_backups).post(backup_now))
+        .route("/admin/backups/{name}", get(download_backup))
         .route("/admin/email/test", post(email_test))
         .route("/branding", get(branding))
 }
@@ -443,7 +444,7 @@ async fn checklist(State(ws): State<Ws>, Admin(_): Admin) -> ApiResult<Json<Valu
         "invite": users > 1 || invites > 0,
         "signIn": rules,
         "email": s.smtp.enabled,
-        "backup": !backup_dirs(&ws).is_empty(),
+        "backup": !crate::backup::list(&ws.cfg).is_empty(),
         "dismissed": ws.db.meta("checklist_dismissed").await?.is_some(),
     })))
 }
@@ -453,67 +454,27 @@ async fn dismiss_checklist(State(ws): State<Ws>, Admin(_): Admin) -> ApiResult<S
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn dir_bytes(p: &std::path::Path) -> u64 {
-    std::fs::read_dir(p)
-        .map(|it| {
-            it.flatten()
-                .map(|e| match e.file_type() {
-                    Ok(t) if t.is_dir() => dir_bytes(&e.path()),
-                    Ok(_) => e.metadata().map(|m| m.len()).unwrap_or(0),
-                    Err(_) => 0,
-                })
-                .sum()
-        })
-        .unwrap_or(0)
-}
-
-fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for e in std::fs::read_dir(from)? {
-        let e = e?;
-        let t = e.file_type()?;
-        if t.is_dir() {
-            copy_dir(&e.path(), &to.join(e.file_name()))?;
-        } else if t.is_file() && !e.file_name().to_string_lossy().contains(".tmp-") {
-            std::fs::copy(e.path(), to.join(e.file_name()))?;
-        }
-    }
-    Ok(())
-}
-
-/// Backups in `<data>/backups`, newest first: (name, bytes).
-fn backup_dirs(ws: &Ws) -> Vec<(String, u64)> {
-    let root = ws.cfg.data_dir.join("backups");
-    let mut v: Vec<(String, u64)> = std::fs::read_dir(&root)
-        .map(|it| {
-            it.flatten()
-                .filter(|e| e.path().join("manifest.json").exists())
-                .map(|e| {
-                    (
-                        e.file_name().to_string_lossy().into_owned(),
-                        dir_bytes(&e.path()),
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    v.sort_by(|a, b| b.0.cmp(&a.0));
-    v
-}
-
 async fn list_backups(State(ws): State<Ws>, Admin(_): Admin) -> ApiResult<Json<Value>> {
-    let list: Vec<Value> = backup_dirs(&ws)
+    let list: Vec<Value> = crate::backup::list(&ws.cfg)
         .into_iter()
-        .map(|(n, b)| json!({"name": n, "bytes": b}))
+        .map(|e| json!({"name": e.name, "bytes": e.bytes, "at": e.modified_ms, "archive": e.archive}))
         .collect();
-    Ok(Json(
-        json!({"backups": list, "dir": ws.cfg.data_dir.join("backups").display().to_string()}),
-    ))
+    let (s, _) = Settings::load(&ws.db, &ws.cfg).await?;
+    let next = if ws.db.sqlite {
+        crate::backup::next_run(&s.backups, now_ms())
+    } else {
+        None
+    };
+    Ok(Json(json!({
+        "backups": list,
+        "dir": crate::backup::dir(&ws.cfg).display().to_string(),
+        "last": crate::backup::last(&ws).await,
+        "next": next,
+        "database": if ws.db.sqlite { "sqlite" } else { "mysql" },
+    })))
 }
 
-/// "Back up now" (WS-20, first step): a consistent copy of the database (SQLite `VACUUM INTO`)
-/// and every file, in `<data>/backups/<time>`. The generated secrets are not copied (WS-20 adds
-/// them encrypted with a passphrase); MySQL deployments use their database's own dumps.
+/// "Back up now" (WS-20): one `.tar.zst` in `<data>/backups` (see `crate::backup`).
 async fn backup_now(State(ws): State<Ws>, Admin(me): Admin) -> ApiResult<Json<Value>> {
     if !ws.db.sqlite {
         return Err(ApiError::new(
@@ -522,45 +483,37 @@ async fn backup_now(State(ws): State<Ws>, Admin(me): Admin) -> ApiResult<Json<Va
             "With MySQL or MariaDB, back up the database with its own tools (mysqldump) and the data volume's files/ folder.",
         ));
     }
-    let now = now_ms();
-    let name = format!(
-        "{}-{}",
-        crate::util::rfc3339(now)
-            .replace([':', '-'], "")
-            .replace('T', "-")
-            .trim_end_matches('Z'),
-        crate::util::token(3)
-    );
-    let dir = ws.cfg.data_dir.join("backups").join(&name);
-    tokio::fs::create_dir_all(&dir)
-        .await
-        .map_err(anyhow::Error::from)?;
-    let db_path = dir.join("workspace.db");
-    let quoted = db_path.display().to_string().replace('\'', "''");
-    sqlx::query(sqlx::AssertSqlSafe(format!("VACUUM INTO '{quoted}'")))
-        .execute(&ws.db.pool)
-        .await?;
-    let (files, to) = (ws.cfg.files_dir(), dir.join("files"));
-    tokio::task::spawn_blocking(move || {
-        if files.exists() {
-            copy_dir(&files, &to)
-        } else {
-            Ok(())
-        }
-    })
-    .await
-    .map_err(anyhow::Error::from)?
-    .map_err(anyhow::Error::from)?;
-    let manifest = json!({"format": "opencanvas-workspace-backup", "version": env!("CARGO_PKG_VERSION"), "createdAt": now, "by": me.id, "database": "sqlite", "secrets": false});
-    tokio::fs::write(
-        dir.join("manifest.json"),
-        serde_json::to_vec_pretty(&manifest).map_err(anyhow::Error::from)?,
-    )
-    .await
-    .map_err(anyhow::Error::from)?;
-    let bytes = dir_bytes(&dir);
-    tracing::info!(backup = %name, bytes, "backup written");
+    let m = crate::backup::run(&ws, now_ms(), Some(&me.id)).await?;
     Ok(Json(
-        json!({"name": name, "bytes": bytes, "secretsIncluded": false}),
+        json!({"name": m.name, "bytes": m.bytes, "ms": m.ms, "secretsIncluded": false}),
     ))
+}
+
+/// Downloads one archive (admins only), with ranges.
+async fn download_backup(
+    State(ws): State<Ws>,
+    Admin(_): Admin,
+    Path(name): Path<String>,
+    req: axum::extract::Request,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    use tower::ServiceExt;
+    let Some(path) = crate::backup::archive_path(&ws.cfg, &name) else {
+        return ApiError::not_found().into_response();
+    };
+    let mut res = match tower_http::services::ServeFile::new_with_mime(
+        path,
+        &"application/zstd".parse().expect("mime"),
+    )
+    .oneshot(req)
+    .await
+    {
+        Ok(r) => r.into_response(),
+        Err(_) => return ApiError::not_found().into_response(),
+    };
+    if let Ok(v) = axum::http::HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
+        res.headers_mut()
+            .insert(axum::http::header::CONTENT_DISPOSITION, v);
+    }
+    res
 }

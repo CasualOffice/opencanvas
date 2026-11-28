@@ -84,6 +84,31 @@ impl Default for Smtp {
     }
 }
 
+/// Scheduled backups (WS-20): one `.tar.zst` in `<data>/backups`, daily or weekly (Sunday) at
+/// `hour` UTC; the newest `keep` archives are kept.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Backups {
+    pub enabled: bool,
+    /// daily | weekly
+    pub schedule: String,
+    /// 0-23, UTC.
+    pub hour: i64,
+    /// 1-365 archives.
+    pub keep: i64,
+}
+
+impl Default for Backups {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            schedule: "daily".into(),
+            hour: 2,
+            keep: 14,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
@@ -99,6 +124,7 @@ pub struct Settings {
     pub accent: String,
     pub sign_in_message: String,
     pub smtp: Smtp,
+    pub backups: Backups,
 }
 
 impl Default for Settings {
@@ -114,6 +140,7 @@ impl Default for Settings {
             accent: "#2a5ad7".into(),
             sign_in_message: String::new(),
             smtp: Smtp::default(),
+            backups: Backups::default(),
         }
     }
 }
@@ -202,6 +229,13 @@ impl Settings {
         }
         if m.host.chars().any(|c| c.is_whitespace() || c == '/') {
             return Err("The e-mail server is a host name, like smtp.example.com.");
+        }
+        let b = &self.backups;
+        if !matches!(b.schedule.as_str(), "daily" | "weekly")
+            || !(0..=23).contains(&b.hour)
+            || !(1..=365).contains(&b.keep)
+        {
+            return Err("Backups run daily or weekly at a whole hour, keeping 1 to 365.");
         }
         Ok(())
     }

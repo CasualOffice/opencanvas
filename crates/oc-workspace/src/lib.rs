@@ -15,6 +15,7 @@ pub mod api;
 pub mod api_admin;
 pub mod api_files;
 pub mod auth;
+pub mod backup;
 pub mod callbacks;
 pub mod config;
 pub mod db;

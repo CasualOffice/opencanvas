@@ -443,32 +443,54 @@ The operator can fix this policy with `WS_PUBLIC_LINKS=off` (or `on`) and
 
 ## 8. Backups
 
-Backups are **manual** in this release. Two ways:
+**Admin › Settings › Backups** makes one file per backup, `/data/backups/<org>-<date>-<time>.tar.zst`:
+a consistent copy of the SQLite database (taken with `VACUUM INTO` while the server runs), every
+canvas and version, the uploads, and a manifest.
 
-1. **Admin › Settings › Backups › Back up now** writes a consistent copy of the SQLite database and
-   the files into `/data/backups/<time>`. Copy that folder off the machine.
-2. Stop the container and copy the whole volume:
+- **Automatic backups** are on by default: daily at 02:00 UTC, keeping the newest 14. Choose daily
+  or weekly (Sunday), the hour (UTC) and how many to keep (older ones are removed). A server that
+  was down at the scheduled time backs up at the next one; a fresh start never backs up at once.
+- **Back up now** makes one straight away. The page shows the last run (when, size, how long, or why
+  it failed), the next run, and every backup with a **Download** button (admins only).
+- The generated secrets are **not** in the backup. Keep a copy of **`/data/secrets/`** with your
+  backups, and keep it private: it holds the generated keys, and without them a restored server
+  signs everyone out and cannot read edits that were not saved yet.
+- Backups on the same disk do not survive losing the disk: download them, or copy
+  `/data/backups/` somewhere else (for example with a nightly `rsync` or `rclone`).
 
-   ```sh
-   docker stop opencanvas
-   docker run --rm -v opencanvas:/data -v "$PWD":/backup debian:bookworm-slim \
-     tar -czf /backup/opencanvas-$(date +%F).tar.gz -C /data .
-   docker start opencanvas
-   ```
+### Restore
 
-Either way, keep **`/data/secrets/`** with the backup and keep it private: it holds the generated
-keys, and without them saved sessions and the engine's log cannot be read.
+Restore into an **empty** data volume with the server stopped:
 
-To restore, stop the container, empty the volume, unpack the archive into it and start the same or
-a newer image. With compose and MariaDB, back up both databases with `mariadb-dump` and the
-`workspace-data` volume, plus your `.env`.
+```sh
+docker stop opencanvas
+docker volume create opencanvas-restored
+# the backup file and the old secrets folder, copied into the new volume
+docker run --rm -v opencanvas-restored:/data -v "$PWD":/backup debian:bookworm-slim \
+  sh -c 'cp /backup/acme-2026-11-28-0200.tar.zst /data/ && cp -r /backup/secrets /data/ && chown -R 10001:10001 /data'
+docker run --rm -v opencanvas-restored:/data ghcr.io/casualoffice/opencanvas-workspace:<version> \
+  admin restore /data/acme-2026-11-28-0200.tar.zst
+docker run -d --name opencanvas-new -p 8080:8080 -v opencanvas-restored:/data \
+  ghcr.io/casualoffice/opencanvas-workspace:<version>
+```
 
-Not there yet: a backup schedule, a single-file archive with encrypted secrets, and a
-`restore` command (tracker WS-20).
+`admin restore <file>` checks the archive, unpacks it beside the data, migrates the database to the
+running version and only then moves it into place. It refuses a folder that already has a database
+or files; `admin restore <file> --force` moves what is there to `/data/pre-restore-<time>/` first.
+A backup made by a newer release is refused (restore it with that release). The folders written by
+0.4.4's *Back up now* restore the same way (`admin restore /data/backups/<folder>`).
+
+### MySQL or MariaDB
+
+With `WS_DATABASE_URL` set to MySQL or MariaDB, the Backups page and the schedule are off: back up
+the database with `mysqldump` or `mariadb-dump`, plus the `files/` and `secrets/` folders of the data
+volume (with compose: both databases, the `workspace-data` volume and your `.env`). To restore, load
+the dump into an empty database and put the folders back before starting.
 
 ## 9. Upgrade
 
-1. Back up (section 8).
+1. Back up (section 8): **Back up now**, then download the file or copy it off the machine with
+   the secrets folder.
 2. Pull and restart with the new version:
 
    ```sh
@@ -516,7 +538,9 @@ described in the [operations guide](13-OPERATIONS-AND-DEPLOYMENT.md).
   invite links.
 - **E-mail covers invites, password resets and share notices** (section 3). Mentions are in the
   inbox only, and there is no digest.
-- **Backups are manual** (section 8); no schedule, encrypted archive or restore command yet (WS-20).
+- **Backups go to the data volume only**, without the secrets (section 8): no S3 target, no
+  passphrase-encrypted secrets and no automatic backup before an upgrade yet (WS-20). With MySQL or
+  MariaDB, use the database's own tools.
 - **Files are stored on the volume.** S3-compatible storage is not there yet (WS-11).
 - **No presence or thumbnails on file cards yet** (WS-12).
 - One organisation per deployment. Support is best effort, with no production SLA.
