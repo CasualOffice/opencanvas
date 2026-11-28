@@ -48,6 +48,10 @@ let toastTimer: number | undefined;
 
 /** `ms`: how long it shows (default 3 s, 5 s with an action; a restore's Undo stays 30 s). */
 export function toast(text: string, opts: { icon?: string; avatar?: ToastMsg["avatar"]; action?: ToastMsg["action"]; ms?: number } = {}) {
+  // A toast with an action (Undo) is not replaced by a passive one: the person would lose the
+  // only way to undo. The passive message is dropped while the action toast shows.
+  const cur = toastStore.get();
+  if (cur?.action && !opts.action) return;
   const id = ++toastSeq;
   const { ms, ...rest } = opts;
   toastStore.set({ id, text, ...rest });
