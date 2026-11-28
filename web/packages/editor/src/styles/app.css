@@ -974,6 +974,8 @@ button.cic:hover{transform:scale(1.06)}
  * boards open in their own full-screen view; a database fills the page. No document header, and
  * no stray paragraphs to type into around the block. */
 html[data-app-root] .dhead{display:none}
+/* WSUX-27 (13e): a database file opens on its views; its name is the file's, in the host's header. */
+html[data-app="database"][data-app-root] .ProseMirror>.react-renderer .ocdb-h{display:none}
 html[data-app-root] .ProseMirror>p{display:none}
 html[data-app="database"][data-app-root] .doc{max-width:none;padding:1rem 1.5rem 4rem}
 html[data-app="database"][data-app-root] .ProseMirror>.react-renderer>.wideblock{--bw:100%;margin-left:0}

@@ -499,6 +499,23 @@ test("WSUX-24, WSUX-34: phone Trash and Members keep their actions on screen; Me
   await p2.close();
 });
 
+// WSUX-27 (13c-13e): a typed file in app mode under the Workspace header has no title row of its own.
+test("WSUX-27: spreadsheet, whiteboard and database files show no title row of their own", async ({ page }) => {
+  await page.goto(`${BASE}/workspace-demo/#/c/c_budget`);
+  let ed = page.frameLocator("iframe.editor-frame");
+  await expect(ed.locator(".ocsh-full .ocsh-grid").first()).toBeVisible({ timeout: 20_000 });
+  await expect(ed.locator(".ocsh-full .ocsh-tt")).toHaveCount(0);
+  await expect(ed.locator(".ocsh-full .ocsh-h")).toHaveCount(0);
+  await page.goto(`${BASE}/workspace-demo/#/c/c_board`);
+  ed = page.frameLocator("iframe.editor-frame");
+  await expect(ed.locator(".ocbd.ocbd-full")).toBeVisible({ timeout: 20_000 });
+  await expect(ed.getByText("Whiteboard", { exact: true })).toHaveCount(0);
+  await page.goto(`${BASE}/workspace-demo/#/c/c_backlog`);
+  ed = page.frameLocator("iframe.editor-frame");
+  await expect(ed.getByRole("tab", { name: /Table/ }).first()).toBeVisible({ timeout: 20_000 });
+  await expect(ed.locator(".ocdb-h").first()).toBeHidden();
+});
+
 test("WSUX-24, WSUX-25: no page scrolls sideways at 320 px, and no table hides its actions", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 320, height: 700 } });
   const page = await ctx.newPage();
