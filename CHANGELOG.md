@@ -7,6 +7,19 @@ each change are in the integration log of [the tracker](docs/10-EXECUTION-TRACKE
 
 ## [Unreleased]
 
+### Plugins (v0.5, ADR-083)
+
+- Plugin packages: `.ocplugin` zips with a `plugin.json` that names every file with its sha384 and
+  what the plugin adds (blocks, database views, commands, importers, exporters, automation actions,
+  integration providers) and may do (permissions in plain names). A package with one changed byte,
+  an extra or missing file, or a path out of the package is refused (PLUG-01).
+- Signatures and the signed index: a publisher's Ed25519 signature and the marketplace's
+  countersignature over the manifest; a registry `index.json` signed along an offline root and an
+  online timestamp key, with a version (older ones are refused) and an expiry (stale ones are
+  refused), carrying publishers' keys and revocations (PLUG-02).
+- `oc-plugin` CLI: `keygen`, `pack`, `pack-block` (a v0.2 block package as a plugin), `sign`,
+  `verify`, `root` and `registry build`.
+
 ## [0.4.4] - 2026-11-28
 
 OpenCanvas Workspace by CasualOffice ships as an image (`ghcr.io/casualoffice/opencanvas-workspace`);

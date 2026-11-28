@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 CasualOffice
+
+# Plugin packages, signatures and the signed index (PLUG-01, PLUG-02; ADR-083, docs/38 §4).
+# Pure logic with no network, so the server, the `oc-plugin` CLI and a registry run the same
+# checks.
+
+[package]
+name = "oc-plugin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "oc-plugin"
+path = "src/bin/oc-plugin.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+zip.workspace = true
+sha2.workspace = true
+base64.workspace = true
+hex.workspace = true
+getrandom.workspace = true
+semver = "1"
+# Ed25519 (dalek, BSD-3-Clause); already in the tree through jsonwebtoken.
+ed25519-dalek = "3"
