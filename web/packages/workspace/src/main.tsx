@@ -9,7 +9,7 @@ import "@fontsource/geist/600.css";
 import "@fontsource/geist/700.css";
 import "./proto.css";
 import "./app.css";
-import { StrictMode, useCallback, useEffect, useState } from "react";
+import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, ApiError, DEMO, installFake, type Card, type Me, type Space } from "./api";
 import { InviteSignup, LinkVisit, Reset, Setup, SignIn } from "./auth";
@@ -28,6 +28,19 @@ function Shell({ me, path, onSignedOut }: { me: Me; path: string; onSignedOut: (
   const [newAt, setNewAt] = useState<{ workspaceId: string; folderId?: string | null } | null>(null);
   const [tplAt, setTplAt] = useState<{ workspaceId: string; folderId?: string | null } | null>(null);
   const [sbHidden, setSbHidden] = useState(false);
+  // WSUX-10 (13c): a spreadsheet opens with the sidebar collapsed; leaving it puts it back.
+  const autoHid = useRef<{ id: string; prev: boolean } | null>(null);
+  const onFileType = useCallback((id: string, type: string) => {
+    if (type !== "spreadsheet" || autoHid.current?.id === id) return;
+    setSbHidden((prev) => ((autoHid.current = { id, prev }), true));
+  }, []);
+  useEffect(() => {
+    const a = autoHid.current;
+    if (a && !path.startsWith(`/c/${a.id}`)) {
+      autoHid.current = null;
+      setSbHidden(a.prev);
+    }
+  }, [path]);
   const [sheet, setSheet] = useState(false);
   const [shareOf, setShareOf] = useState<Card | null>(null);
   const reload = useCallback(async () => {
@@ -78,7 +91,7 @@ function Shell({ me, path, onSignedOut }: { me: Me; path: string; onSignedOut: (
   const data: AppData = { me: meNow, spaces: home.spaces, recent: home.recent, favourites: home.favourites, reload, openSearch: () => setSearch(true), openNew, openTemplates: setTplAt, openShare: setShareOf };
   const file = path.match(/^\/c\/([\w-]+)/)?.[1];
   let main: React.ReactNode;
-  if (file) main = <FilePage id={file} onToggleSidebar={() => setSbHidden((h) => !h)} />;
+  if (file) main = <FilePage id={file} onToggleSidebar={() => setSbHidden((h) => !h)} onType={onFileType} />;
   else if (path === "/trash") main = <TrashPage />;
   else if (path === "/inbox") main = <Inbox />;
   else if (path === "/me") main = <MePage />;

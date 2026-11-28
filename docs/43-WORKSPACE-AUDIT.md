@@ -69,6 +69,13 @@ Each fix has a test that was seen failing first: Playwright in `e2e/specs/ws-dem
   in the tree. The demo API gained folder rename, move and trash, workspace rename and file move, as the server has.
   Tests: `WSUX-01: the source never calls prompt, confirm or alert`, `… use in-app dialogs …` (prompt, confirm and alert
   stubbed to record calls), `WSUX-02: right-click …`, `… ⋯ button and Shift+F10 …`, `… long press on the phone …`.
+- **WSUX-03, 04, 05, 06, 08, 10, 12, 13, 14** (batch 2). Search: the app's screen-reader class was also called `.sr`,
+  the prototype's name for a search result, so every result was a 1 px box; it is `.sr-only` now. Phone file header:
+  the folder above the name, presence as a count, the star in More, Share named. The share dialog shows your own role as
+  text. Avatars without a colour take one of six AA-safe colours by name, and the initials are white or near-black,
+  whichever reads better. A spreadsheet hides the sidebar until you leave it (⌘\ shows it). Starred stars are filled
+  (the rule now targets Lucide's `svg`). Demo: Settings › Backups has its SQLite page, and opening a file no longer marks
+  it edited. Tests: `WSUX-03` … `WSUX-14` in ws-demo.spec.ts.
 
 ## 3. For the owner
 

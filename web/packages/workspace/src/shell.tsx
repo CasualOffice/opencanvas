@@ -466,7 +466,7 @@ export function FileList({ list, mode, onStar, after = () => {} }: { list: Card[
             <th className="hide-s">Edited by</th>
             <th>Edited</th>
             <th>
-              <span className="sr">Favourite</span>
+              <span className="sr-only">Favourite</span>
             </th>
           </tr>
         </thead>

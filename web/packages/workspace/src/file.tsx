@@ -270,7 +270,7 @@ export function ShareDialog({ file, onClose }: { file: Card; onClose: () => void
                   <small>{g.detail}</small>
                 </span>
               </span>
-              {s.canEdit ? (
+              {s.canEdit && !(g.principalKind === "user" && g.principalId === me.id) ? (
                 <select className="rsel gh" aria-label={`Role for ${g.name}`} value={g.role} onChange={(e) => grant(g.principalKind, g.principalId, e.target.value === "remove" ? null : e.target.value, g.name)}>
                   {["full", "edit", "comment", "view"].map((r) => (
                     <option key={r} value={r}>
@@ -420,7 +420,7 @@ function VersionPanel({ file, onClose }: { file: Card; onClose: () => void }) {
   );
 }
 
-export function FilePage({ id, onToggleSidebar }: { id: string; onToggleSidebar: () => void }) {
+export function FilePage({ id, onToggleSidebar, onType }: { id: string; onToggleSidebar: () => void; onType?: (id: string, type: string) => void }) {
   const { me, reload } = useApp();
   const toast = useToast();
   const [file, setFile] = useState<Card | null>(null);
@@ -438,9 +438,10 @@ export function FilePage({ id, onToggleSidebar }: { id: string; onToggleSidebar:
   const load = useCallback(async () => {
     const r = await api.get<{ canvas: Card; location: string }>(`/canvases/${id}`);
     setFile(r.canvas);
+    onType?.(r.canvas.id, r.canvas.type);
     setLocation(r.location);
     return r.canvas;
-  }, [id]);
+  }, [id, onType]);
   const launch = useCallback(async () => {
     try {
       const r = await api.post<{ token: string }>(`/canvases/${id}/launch`);
@@ -545,7 +546,7 @@ export function FilePage({ id, onToggleSidebar }: { id: string; onToggleSidebar:
         </button>
         <span className="crumbs">
           {parts.map((p, i) => (
-            <span key={i} className={`par ${i < parts.length - 1 ? "hide-s" : ""}`}>
+            <span key={i} className="par hide-s">
               {i === 0 ? (
                 <a href={link(`/w/${file.workspaceId}`)} onClick={(e) => onLink(e, `/w/${file.workspaceId}`)}>
                   {p}
@@ -556,10 +557,16 @@ export function FilePage({ id, onToggleSidebar }: { id: string; onToggleSidebar:
               <span className="sep"> › </span>
             </span>
           ))}
-          <TypeTile type={file.type} size="sm" />
-          <span className="cname">{file.name}</span>
+          <span className="hide-s" style={{ display: "contents" }}>
+            <TypeTile type={file.type} size="sm" />
+          </span>
+          {/* 10b: on the phone the folder sits above the name, which always shows. */}
+          <span className="ph-title">
+            <span className="ph-par show-s">{parts[parts.length - 1]}</span>
+            <span className="cname">{file.name}</span>
+          </span>
         </span>
-        <button className="btn ic star" style={{ opacity: 1, position: "static", boxShadow: "none" }} aria-label="Favourite" aria-pressed={file.star} onClick={star}>
+        <button className="btn ic star hide-s" style={{ opacity: 1, position: "static", boxShadow: "none" }} aria-label="Favourite" aria-pressed={file.star} onClick={star}>
           <Star size={14} />
         </button>
         <span className="ocst hide-s" role="status">
@@ -574,11 +581,18 @@ export function FilePage({ id, onToggleSidebar }: { id: string; onToggleSidebar:
         </span>
         <span className="sp" />
         {others.length > 0 && (
-          <span className="stack" aria-label={`${others.map((p) => p.name).join(" and ")} ${others.length === 1 ? "is" : "are"} here`}>
+          <span className="pres" role="img" aria-label={`${others.map((p) => p.name).join(" and ")} ${others.length === 1 ? "is" : "are"} here`}>
+            {/* 10b: on the phone presence collapses to a count. */}
+            <span className="pres-n show-s" aria-hidden="true">
+              <Users size={12} />
+              {others.length}
+            </span>
+            <span className="stack hide-s">
             {others.slice(0, 4).map((p) => (
               <Avatar key={p.id} name={p.name} color={p.color} />
             ))}
             {others.length > 4 && <span className="av" style={{ background: "var(--fg-3)" }}>+{others.length - 4}</span>}
+            </span>
           </span>
         )}
         <button className="btn ic hide-s" aria-label="Comments" onClick={() => post.current?.("Action_OpenPanel", { panel: "comments" })}>
@@ -588,7 +602,7 @@ export function FilePage({ id, onToggleSidebar }: { id: string; onToggleSidebar:
           <History size={16} />
           History
         </button>
-        <button className="btn pri" onClick={() => setShare(true)}>
+        <button className="btn pri" aria-label="Share" onClick={() => setShare(true)}>
           <Share size={14} />
           <span className="hide-s">Share</span>
         </button>
