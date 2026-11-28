@@ -273,6 +273,100 @@ export interface Graph {
   total?: number;
 }
 
+/** What a plugin may do (docs/38 §4.4); also `view.rows` and `files.input` (booleans) */
+export interface PluginPermissions {
+  canvas?: "none" | "read" | "write";
+  members?: boolean;
+  network?: Array<string>;
+  server?: boolean;
+  connections?: Array<string>;
+  [key: string]: unknown;
+}
+
+/** Whether the plugin may be installed here; `blocked` says why and who can change it */
+export interface PluginStanding {
+  state: "ok" | "approval" | "blocked";
+  code?: string;
+  reason?: string;
+  who?: string;
+  needs: Array<string>;
+}
+
+export interface PluginItem {
+  id: string;
+  version: string;
+  title: string;
+  summary?: string;
+  registry: string;
+  registryTitle?: string;
+  verified?: boolean;
+  kinds?: Array<string>;
+  permissions?: PluginPermissions;
+  standing: PluginStanding;
+  action: "install" | "request" | "requested" | "ask-admin" | "installed" | "blocked";
+  [key: string]: unknown;
+}
+
+export interface PluginCatalog {
+  items: Array<PluginItem>;
+  admin: boolean;
+  install?: string;
+}
+
+/** A host's plugin policy (docs/38 §4.4) */
+export interface PluginPolicy {
+  install?: "admins" | "request" | "anyone-allowed-list";
+  allowed?: Array<string>;
+  sourcesOff?: Array<string>;
+  server?: boolean;
+  network?: Array<string>;
+  ceilings?: {
+    members?: "never" | "ask" | "allow";
+    connections?: "never" | "ask" | "allow";
+  };
+  autoUpdate?: boolean;
+}
+
+export interface PluginInstalled {
+  id: string;
+  registry?: string;
+  version: string;
+  previous?: string;
+  enabled?: boolean;
+  pinned?: boolean;
+  state: "active" | "revoked" | "refused";
+  reason?: string;
+  approved?: Array<string>;
+  update?: unknown;
+  [key: string]: unknown;
+}
+
+export interface PluginOverview {
+  admin: boolean;
+  operator?: Record<string, unknown>;
+  policy: PluginPolicy;
+  installed: Array<PluginInstalled>;
+  indexes: Array<Record<string, unknown>>;
+  checkedAt?: number;
+  openRequests?: number;
+  [key: string]: unknown;
+}
+
+export interface PluginRequest {
+  id: string;
+  registry?: string;
+  pluginId: string;
+  user?: Record<string, unknown>;
+  reason?: string;
+  state: "open" | "approved" | "declined" | "closed";
+  answer?: string;
+  createdAt?: number;
+  [key: string]: unknown;
+}
+
+/** What changed */
+export type PluginResult = Record<string, unknown>;
+
 /** Path parameters, query, body and answer of every operation. */
 export interface Operations {
   /** GET /api/v1/openapi.json: This document */
@@ -891,6 +985,151 @@ export interface Operations {
     body: never;
     response: Graph;
   };
+  /** GET /api/v1/plugins: The organisation's plugins */
+  getPlugins: {
+    path: {};
+    query: {};
+    body: never;
+    response: PluginOverview;
+  };
+  /** GET /api/v1/plugins/catalog: Browse the registries */
+  listPluginCatalog: {
+    path: {};
+    query: {
+      /** Search in id, title and summary */
+      q?: string;
+    };
+    body: never;
+    response: PluginCatalog;
+  };
+  /** GET /api/v1/plugins/catalog/{registry}/{pluginId}: A plugin's details */
+  getPluginDetails: {
+    path: { registry: string; pluginId: string; };
+    query: {};
+    body: never;
+    response: PluginItem;
+  };
+  /** POST /api/v1/plugins/install: Install a plugin for the organisation */
+  installPlugin: {
+    path: {};
+    query: {};
+    body: {
+      registry: string;
+      id: string;
+      version?: string;
+      accept?: Array<string>;
+      requestId?: string;
+    };
+    response: PluginResult;
+  };
+  /** POST /api/v1/plugins/upload: Upload a signed package */
+  uploadPlugin: {
+    path: {};
+    query: {};
+    body: BinaryBody;
+    response: PluginResult;
+  };
+  /** POST /api/v1/plugins/refresh: Check the registries now */
+  refreshPlugins: {
+    path: {};
+    query: {};
+    body: never;
+    response: PluginOverview;
+  };
+  /** GET /api/v1/plugins/policy: The organisation's plugin policy */
+  getPluginPolicy: {
+    path: {};
+    query: {};
+    body: never;
+    response: {
+      policy: PluginPolicy;
+    };
+  };
+  /** PUT /api/v1/plugins/policy: Set the plugin policy */
+  putPluginPolicy: {
+    path: {};
+    query: {};
+    body: PluginPolicy;
+    response: {
+      policy: PluginPolicy;
+    };
+  };
+  /** GET /api/v1/plugins/requests: Requests for plugins */
+  listPluginRequests: {
+    path: {};
+    query: {};
+    body: never;
+    response: {
+      items: Array<PluginRequest>;
+    };
+  };
+  /** POST /api/v1/plugins/requests: Request a plugin */
+  requestPlugin: {
+    path: {};
+    query: {};
+    body: {
+      registry: string;
+      id: string;
+      reason?: string;
+    };
+    response: {
+      request: PluginRequest;
+    };
+  };
+  /** POST /api/v1/plugins/requests/{requestId}/decline: Decline a request */
+  declinePluginRequest: {
+    path: { requestId: string; };
+    query: {};
+    body: {
+      reason?: string;
+    };
+    response: {
+      request: PluginRequest;
+    };
+  };
+  /** POST /api/v1/plugins/requests/{requestId}/close: Close a request */
+  closePluginRequest: {
+    path: { requestId: string; };
+    query: {};
+    body: never;
+    response: {
+      request: PluginRequest;
+    };
+  };
+  /** PATCH /api/v1/plugins/{pluginId}: Switch a plugin on or off, pin or unpin */
+  patchPlugin: {
+    path: { pluginId: string; };
+    query: {};
+    body: {
+      enabled?: boolean;
+      pinned?: boolean;
+    };
+    response: PluginResult;
+  };
+  /** DELETE /api/v1/plugins/{pluginId}: Uninstall a plugin */
+  removePlugin: {
+    path: { pluginId: string; };
+    query: {};
+    body: never;
+    response: PluginResult;
+  };
+  /** POST /api/v1/plugins/{pluginId}/update: Approve an update */
+  updatePlugin: {
+    path: { pluginId: string; };
+    query: {};
+    body: {
+      version: string;
+      accept?: Array<string>;
+    };
+    response: PluginResult;
+  };
+  /** POST /api/v1/plugins/{pluginId}/rollback: Roll back to the previous version */
+  rollbackPlugin: {
+    path: { pluginId: string; };
+    query: {};
+    body: never;
+    response: PluginResult;
+  };
 }
 
 export type OperationId = keyof Operations;
@@ -955,6 +1194,22 @@ export const operations: { readonly [K in OperationId]: OperationInfo } = {
   deleteFileLinks: {"method": "DELETE", "path": "/api/v1/links/files/{fileId}", "scope": null, "pathParams": ["fileId"], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
   indexLinks: {"method": "POST", "path": "/api/v1/links/index", "scope": null, "pathParams": [], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": false},
   getGraph: {"method": "GET", "path": "/api/v1/graph", "scope": "canvas:read", "pathParams": [], "query": ["root", "depth", "kinds", "blocks", "limit"], "body": null, "response": "json", "paged": null, "idempotent": false},
+  getPlugins: {"method": "GET", "path": "/api/v1/plugins", "scope": null, "pathParams": [], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
+  listPluginCatalog: {"method": "GET", "path": "/api/v1/plugins/catalog", "scope": null, "pathParams": [], "query": ["q"], "body": null, "response": "json", "paged": null, "idempotent": false},
+  getPluginDetails: {"method": "GET", "path": "/api/v1/plugins/catalog/{registry}/{pluginId}", "scope": null, "pathParams": ["registry", "pluginId"], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
+  installPlugin: {"method": "POST", "path": "/api/v1/plugins/install", "scope": null, "pathParams": [], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": false},
+  uploadPlugin: {"method": "POST", "path": "/api/v1/plugins/upload", "scope": null, "pathParams": [], "query": [], "body": "binary", "response": "json", "paged": null, "idempotent": false},
+  refreshPlugins: {"method": "POST", "path": "/api/v1/plugins/refresh", "scope": null, "pathParams": [], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
+  getPluginPolicy: {"method": "GET", "path": "/api/v1/plugins/policy", "scope": null, "pathParams": [], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
+  putPluginPolicy: {"method": "PUT", "path": "/api/v1/plugins/policy", "scope": null, "pathParams": [], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": false},
+  listPluginRequests: {"method": "GET", "path": "/api/v1/plugins/requests", "scope": null, "pathParams": [], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
+  requestPlugin: {"method": "POST", "path": "/api/v1/plugins/requests", "scope": null, "pathParams": [], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": false},
+  declinePluginRequest: {"method": "POST", "path": "/api/v1/plugins/requests/{requestId}/decline", "scope": null, "pathParams": ["requestId"], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": false},
+  closePluginRequest: {"method": "POST", "path": "/api/v1/plugins/requests/{requestId}/close", "scope": null, "pathParams": ["requestId"], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
+  patchPlugin: {"method": "PATCH", "path": "/api/v1/plugins/{pluginId}", "scope": null, "pathParams": ["pluginId"], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": false},
+  removePlugin: {"method": "DELETE", "path": "/api/v1/plugins/{pluginId}", "scope": null, "pathParams": ["pluginId"], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
+  updatePlugin: {"method": "POST", "path": "/api/v1/plugins/{pluginId}/update", "scope": null, "pathParams": ["pluginId"], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": false},
+  rollbackPlugin: {"method": "POST", "path": "/api/v1/plugins/{pluginId}/rollback", "scope": null, "pathParams": ["pluginId"], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
 };
 
 /** The arguments of an operation: its path parameters, plus `query` and `body` when it has them. */
@@ -1181,5 +1436,85 @@ export abstract class GeneratedApi {
   /** The link graph between canvases (`GET /api/v1/graph`, canvas:read). */
   async getGraph(params?: Params<"getGraph">, options?: CallOptions): Promise<Operations["getGraph"]["response"]> {
     return (await this.call("getGraph", (params ?? {}) as Params<"getGraph">, options)).data;
+  }
+
+  /** The organisation's plugins (`GET /api/v1/plugins`). */
+  async getPlugins(params?: Params<"getPlugins">, options?: CallOptions): Promise<Operations["getPlugins"]["response"]> {
+    return (await this.call("getPlugins", (params ?? {}) as Params<"getPlugins">, options)).data;
+  }
+
+  /** Browse the registries (`GET /api/v1/plugins/catalog`). */
+  async listPluginCatalog(params?: Params<"listPluginCatalog">, options?: CallOptions): Promise<Operations["listPluginCatalog"]["response"]> {
+    return (await this.call("listPluginCatalog", (params ?? {}) as Params<"listPluginCatalog">, options)).data;
+  }
+
+  /** A plugin's details (`GET /api/v1/plugins/catalog/{registry}/{pluginId}`). */
+  async getPluginDetails(params: Params<"getPluginDetails">, options?: CallOptions): Promise<Operations["getPluginDetails"]["response"]> {
+    return (await this.call("getPluginDetails", params, options)).data;
+  }
+
+  /** Install a plugin for the organisation (`POST /api/v1/plugins/install`). */
+  async installPlugin(params: Params<"installPlugin">, options?: CallOptions): Promise<Operations["installPlugin"]["response"]> {
+    return (await this.call("installPlugin", params, options)).data;
+  }
+
+  /** Upload a signed package (`POST /api/v1/plugins/upload`). */
+  async uploadPlugin(params: Params<"uploadPlugin">, options?: CallOptions): Promise<Operations["uploadPlugin"]["response"]> {
+    return (await this.call("uploadPlugin", params, options)).data;
+  }
+
+  /** Check the registries now (`POST /api/v1/plugins/refresh`). */
+  async refreshPlugins(params?: Params<"refreshPlugins">, options?: CallOptions): Promise<Operations["refreshPlugins"]["response"]> {
+    return (await this.call("refreshPlugins", (params ?? {}) as Params<"refreshPlugins">, options)).data;
+  }
+
+  /** The organisation's plugin policy (`GET /api/v1/plugins/policy`). */
+  async getPluginPolicy(params?: Params<"getPluginPolicy">, options?: CallOptions): Promise<Operations["getPluginPolicy"]["response"]> {
+    return (await this.call("getPluginPolicy", (params ?? {}) as Params<"getPluginPolicy">, options)).data;
+  }
+
+  /** Set the plugin policy (`PUT /api/v1/plugins/policy`). */
+  async putPluginPolicy(params: Params<"putPluginPolicy">, options?: CallOptions): Promise<Operations["putPluginPolicy"]["response"]> {
+    return (await this.call("putPluginPolicy", params, options)).data;
+  }
+
+  /** Requests for plugins (`GET /api/v1/plugins/requests`). */
+  async listPluginRequests(params?: Params<"listPluginRequests">, options?: CallOptions): Promise<Operations["listPluginRequests"]["response"]> {
+    return (await this.call("listPluginRequests", (params ?? {}) as Params<"listPluginRequests">, options)).data;
+  }
+
+  /** Request a plugin (`POST /api/v1/plugins/requests`). */
+  async requestPlugin(params: Params<"requestPlugin">, options?: CallOptions): Promise<Operations["requestPlugin"]["response"]> {
+    return (await this.call("requestPlugin", params, options)).data;
+  }
+
+  /** Decline a request (`POST /api/v1/plugins/requests/{requestId}/decline`). */
+  async declinePluginRequest(params: Params<"declinePluginRequest">, options?: CallOptions): Promise<Operations["declinePluginRequest"]["response"]> {
+    return (await this.call("declinePluginRequest", params, options)).data;
+  }
+
+  /** Close a request (`POST /api/v1/plugins/requests/{requestId}/close`). */
+  async closePluginRequest(params: Params<"closePluginRequest">, options?: CallOptions): Promise<Operations["closePluginRequest"]["response"]> {
+    return (await this.call("closePluginRequest", params, options)).data;
+  }
+
+  /** Switch a plugin on or off, pin or unpin (`PATCH /api/v1/plugins/{pluginId}`). */
+  async patchPlugin(params: Params<"patchPlugin">, options?: CallOptions): Promise<Operations["patchPlugin"]["response"]> {
+    return (await this.call("patchPlugin", params, options)).data;
+  }
+
+  /** Uninstall a plugin (`DELETE /api/v1/plugins/{pluginId}`). */
+  async removePlugin(params: Params<"removePlugin">, options?: CallOptions): Promise<Operations["removePlugin"]["response"]> {
+    return (await this.call("removePlugin", params, options)).data;
+  }
+
+  /** Approve an update (`POST /api/v1/plugins/{pluginId}/update`). */
+  async updatePlugin(params: Params<"updatePlugin">, options?: CallOptions): Promise<Operations["updatePlugin"]["response"]> {
+    return (await this.call("updatePlugin", params, options)).data;
+  }
+
+  /** Roll back to the previous version (`POST /api/v1/plugins/{pluginId}/rollback`). */
+  async rollbackPlugin(params: Params<"rollbackPlugin">, options?: CallOptions): Promise<Operations["rollbackPlugin"]["response"]> {
+    return (await this.call("rollbackPlugin", params, options)).data;
   }
 }

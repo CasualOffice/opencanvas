@@ -987,6 +987,7 @@ mod tests {
                 offline: false,
                 automate: false,
                 offline_reason: None,
+                plugins: None,
             },
             callback_token: "cb".into(),
             members: vec![],

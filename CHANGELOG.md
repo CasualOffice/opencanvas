@@ -19,6 +19,18 @@ each change are in the integration log of [the tracker](docs/10-EXECUTION-TRACKE
   refused), carrying publishers' keys and revocations (PLUG-02).
 - `oc-plugin` CLI: `keygen`, `pack`, `pack-block` (a v0.2 block package as a plugin), `sign`,
   `verify`, `root` and `registry build`.
+- The plugin store (`OC_PLUGINS_CONFIG`, `[host.flags] plugins`): the operator connects
+  registries (the marketplace always with both signatures; private registries with one key or, if
+  the operator says so, unsigned packages; signed offline bundles over `file://`), decides whether
+  server plugins may run (off by default) and sets ceilings. Every node checks the signed indexes
+  every 30 minutes, refuses older or expired ones, and checks every installed package again at
+  start; a revoked plugin is switched off within the hour. Refusals show in the manager and on
+  `/healthz` (PLUG-03).
+- Host admin API `/api/v1/plugins` and `perms.plugins: "admin"` in the launch token: install with
+  explicit consent to every permission, per-host policy (who installs, sources, server plugins,
+  allowed origins, ceilings, automatic updates), updates that add a permission wait for an admin,
+  roll back, on/off, pin, uninstall, uploads, and people's requests. Plugin blocks reach sessions
+  like `OC_BLOCKS_DIR` packages (PLUG-06).
 
 ## [0.4.4] - 2026-11-28
 

@@ -64,7 +64,8 @@ pub struct Permissions {
 }
 
 impl Permissions {
-    fn parse(v: Option<&Value>) -> Result<Self, String> {
+    /// `permissions` as written in `plugin.json` (or as [`Permissions::to_json`] gives it).
+    pub fn parse(v: Option<&Value>) -> Result<Self, String> {
         let mut p = Self::default();
         let Some(v) = v else { return Ok(p) };
         let o = v

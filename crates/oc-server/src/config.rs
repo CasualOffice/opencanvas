@@ -40,6 +40,8 @@ pub struct Config {
     pub wopi_proof: Option<crate::proof::ProofKeys>,
     /// `OC_BLOCKS_DIR`, `OC_BLOCKS_ORIGIN` (BSDK-01, docs/05 §2).
     pub blocks: crate::blocks::BlocksConfig,
+    /// `OC_PLUGINS_CONFIG`: the operator's `[plugins]` (PLUG-03, ADR-083); `None`: no plugins.
+    pub plugins: Option<crate::plugins::PluginsConfig>,
 }
 
 /// How edits reach the database between host saves (ADR-029, `OC_DURABILITY`).
@@ -202,6 +204,7 @@ impl Config {
         let blocks = crate::blocks::BlocksConfig::from_env(public_url.as_deref())?;
         Ok(Self {
             blocks,
+            plugins: crate::plugins::PluginsConfig::from_env()?,
             bind: var("OC_BIND").unwrap_or_else(|| "0.0.0.0:8080".into()),
             public_url,
             database_url: match (&database_url, &storage_redis_url) {

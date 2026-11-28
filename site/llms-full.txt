@@ -1258,6 +1258,61 @@ network           = ["https://okr.acme.example"]     # a subset of the manifest'
 members           = "none"                 # "read" (the manifest's ask) or "none"
 ```
 
+### 2g. Plugins (PLUG-01..06, ADR-083, docs/38 §4)
+
+Plugins are signed `.ocplugin` packages from registries the **operator** connects; the **host
+admin** installs them for the organisation; **people** browse, use and request them. A v0.2 block
+package is a plugin with one `blocks` entry (`oc-plugin pack-block`), and `OC_BLOCKS_DIR` keeps
+working unsigned for the operator's own blocks.
+
+- **Operator:** `OC_PLUGINS_CONFIG` names a TOML file. Without it there is no plugin store.
+
+  ```toml
+  [plugins]
+  server_code = false        # plugins with server parts (WebAssembly, ADR-084); off by default
+  uploads = true             # admins may upload signed packages (air-gapped servers)
+  refresh_minutes = 30       # index check (1-60); revocations arrive within the hour
+  [plugins.ceilings]
+  members = true             # false: no plugin may see the people on a canvas
+  connections = true         # false: no plugin may keep sign-ins to other services
+  [plugins.registries.marketplace]           # always both signatures
+  url = "https://marketplace.opencanvas.example/index.json"
+  root_keys = ["ed25519:…"]
+  [plugins.registries.acme]                  # a private registry or mirror
+  url = "file:///srv/opencanvas/acme/index.json"   # https:// or a signed offline bundle
+  root_keys = ["ed25519:…"]
+  single_key = true          # trust one signature by the registry's key
+  allow_unsigned = false     # only here may unsigned packages be allowed; never the marketplace
+  ```
+
+  The store needs a database (not Redis-only storage). Each node checks every registry's signed
+  index every `refresh_minutes` and reloads the installs every 30 s. An index older than the
+  accepted one (rollback), past its `expires` (freeze) or not signed along the registry's root
+  is refused, and the reason shows on `/healthz` as `plugins.indexes[].error`; the last good index
+  stays in force. Installed packages are checked again at every start (every file against the
+  manifest, both signatures, revocations, `engines`); one that fails is off and listed in
+  `plugins.refused[{host, plugin, code, reason}]`.
+- **Host:** `[host.flags] plugins = true`. The admin is whoever the launch token marks with
+  `perms.plugins: "admin"`, or the host itself through `/api/v1/plugins` with its key (OpenAPI tag
+  `plugins`: overview, catalog, details, install, upload, refresh, policy, requests, update,
+  roll back, on/off, pin, uninstall). The editor's marketplace calls the same operations under
+  `/v1/plugins?ticket=`.
+- **Consent:** an install or update names the permissions the admin accepted (`accept`, flat
+  names such as `canvas.write` or `network:https://api.example.com`) and is refused with 409
+  `PLUGIN_CONSENT_REQUIRED` and the full list unless they cover everything the package asks for.
+- **Policy** (per host, `PUT /api/v1/plugins/policy`): `install` (`admins`, `request` (default),
+  `anyone-allowed-list` with `allowed`), `sourcesOff`, `server`, `network` (allowed origins; a
+  plugin asking for another one needs an admin, who approves it for that plugin only), `ceilings`
+  (`members`, `connections`: `never`, `ask`, `allow`) and `autoUpdate`. Patch and minor updates
+  with the same permissions install on the next index check; a new major or any new permission
+  waits for an admin (`installed[].update.added`). Roll back returns to the previous version and
+  pins it.
+- **Sessions:** plugin blocks are listed in `blocks[]` like `OC_BLOCKS_DIR` packages (with
+  `plugin`), served from `OC_BLOCKS_ORIGIN`; `plugins: {enabled, admin}` says whether the
+  marketplace shows and whether this person manages it.
+- **Revocation:** a revoked version, plugin, publisher or key in the signed index switches the
+  plugin off on every node at the next check; canvases keep working with saved fallbacks.
+
 ### 2a. SDK block packages (BSDK-01, docs/27 §3, ADR-040, ADR-058)
 
 Third-party blocks are **installed by the server operator** and **enabled per host**. There is no
@@ -1707,7 +1762,8 @@ exchanged for a session ticket on open).
     "mention": true,
     "live": true,                   // may make live blocks and embed them (default false, §2c)
     "offline": true,                // may keep THIS canvas on the device (default false, §2d)
-    "automate": true                // may create and switch on automation rules (default false, §2e)
+    "automate": true,               // may create and switch on automation rules (default false, §2e)
+    "plugins": "admin"              // plugin admin of the organisation (§2g); absent: a person
   },
   "offlineReason": "shared-device", // optional (§2d): shown when perms.offline is false
   "live": [                         // optional (§2c): live files to show read-only when you
@@ -8381,11 +8437,11 @@ A write runs in the file's live room as one transaction : everyone editing the c
 
 ## Operations
 
-Resource Operation Summary Canvas GET /api/v1/files/{fileId} Read a canvas as JSON blocks, Markdown or an outline Blocks GET /api/v1/files/{fileId}/blocks List top-level blocks Blocks GET /api/v1/files/{fileId}/blocks/{blockId} Read one block (also nested ones) Blocks GET /api/v1/files/{fileId}/blocks:find Find blocks whose text contains q (case-insensitive) Blocks POST /api/v1/files/{fileId}/blocks:batch Change blocks in one atomic transaction Blocks POST /api/v1/files/{fileId}/live Make blocks live Blocks GET /api/v1/files/{fileId}/references List the live blocks and block references Databases GET /api/v1/files/{fileId}/databases List databases with fields, row counts and views Databases POST /api/v1/files/{fileId}/databases Create a database block Databases GET /api/v1/files/{fileId}/databases/{dbId} Describe one database Databases GET /api/v1/files/{fileId}/databases/{dbId}/rows Query rows Databases POST /api/v1/files/{fileId}/databases/{dbId}/rows:upsert Create or update rows (at most 200) Databases POST /api/v1/files/{fileId}/databases/{dbId}/fields Add a field Boards POST /api/v1/files/{fileId}/boards Create a board block with shapes Boards GET /api/v1/files/{fileId}/boards/{boardId}/shapes Read a board's shapes Boards POST /api/v1/files/{fileId}/boards/{boardId}/shapes Add shapes to a board Comments GET /api/v1/files/{fileId}/comments List comment threads Comments POST /api/v1/files/{fileId}/comments Start a thread on a block or reply to one Members GET /api/v1/files/{fileId}/members People with access (id, name, detail; never e-mail) Export and import GET /api/v1/files/{fileId}/export/{format} Export the canvas Export and import GET /api/v1/files/{fileId}/render Render the canvas as read-only HTML Export and import POST /api/v1/files/{fileId}/import Import Markdown, HTML or CSV into the canvas Export and import POST /api/v1/convert Stateless conversion Automation GET /api/v1/files/{fileId}/automations List automation rules Automation POST /api/v1/files/{fileId}/automations:test Test run a rule Automation GET /api/v1/files/{fileId}/automations/runs Automation run history Automation PUT /api/v1/files/{fileId}/automations/{ruleId} Create or replace a rule Automation DELETE /api/v1/files/{fileId}/automations/{ruleId} Delete a rule Automation POST /api/v1/files/{fileId}/automations/{ruleId}/enable Switch a rule on or off Search POST /api/v1/extract Extract search.json Search GET /api/v1/search Search across canvases Links GET /api/v1/files/{fileId}/backlinks Canvases that link to this canvas Links DELETE /api/v1/links/files/{fileId} Drop a deleted file's links from the index Links POST /api/v1/links/index Backfill the link index from your files Links GET /api/v1/graph The link graph between canvases Events and sync GET /api/v1/files/{fileId}/events Change events of one file, as Server-Sent Events or (with a WebSocket upgrade) JSON text messages Events and sync POST /api/v1/files/{fileId}/sync-token A ticket for the room WebSocket, so a Yjs-native client syncs the CRDT directly Admin POST /api/v1/files/{fileId}/commit Save now (200 saved, 202 queued in the outbox, 409 conflict) Admin POST /api/v1/files/{fileId}/role Change a user's role live (none disconnects them) Admin DELETE /api/v1/files/{fileId}/session Final save, disconnect everyone, drop every ticket Admin POST /api/v1/files/{fileId}/members:invalidate The member list changed; drop cached answers Admin POST /api/v1/offline/revoke Revoke every offline copy of a person OpenAPI document GET /api/v1/openapi.json This document 0.1 routes (deprecated) POST /v1/files/{fileId}/patch Patch blocks (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/commit Save now (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/role Change a role (0.1) 0.1 routes (deprecated) DELETE /v1/files/{fileId}/session Close the session (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/members/invalidate Members changed (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/import Import (0.1) 0.1 routes (deprecated) POST /v1/convert Convert (0.1)
+Resource Operation Summary Canvas GET /api/v1/files/{fileId} Read a canvas as JSON blocks, Markdown or an outline Blocks GET /api/v1/files/{fileId}/blocks List top-level blocks Blocks GET /api/v1/files/{fileId}/blocks/{blockId} Read one block (also nested ones) Blocks GET /api/v1/files/{fileId}/blocks:find Find blocks whose text contains q (case-insensitive) Blocks POST /api/v1/files/{fileId}/blocks:batch Change blocks in one atomic transaction Blocks POST /api/v1/files/{fileId}/live Make blocks live Blocks GET /api/v1/files/{fileId}/references List the live blocks and block references Databases GET /api/v1/files/{fileId}/databases List databases with fields, row counts and views Databases POST /api/v1/files/{fileId}/databases Create a database block Databases GET /api/v1/files/{fileId}/databases/{dbId} Describe one database Databases GET /api/v1/files/{fileId}/databases/{dbId}/rows Query rows Databases POST /api/v1/files/{fileId}/databases/{dbId}/rows:upsert Create or update rows (at most 200) Databases POST /api/v1/files/{fileId}/databases/{dbId}/fields Add a field Boards POST /api/v1/files/{fileId}/boards Create a board block with shapes Boards GET /api/v1/files/{fileId}/boards/{boardId}/shapes Read a board's shapes Boards POST /api/v1/files/{fileId}/boards/{boardId}/shapes Add shapes to a board Comments GET /api/v1/files/{fileId}/comments List comment threads Comments POST /api/v1/files/{fileId}/comments Start a thread on a block or reply to one Members GET /api/v1/files/{fileId}/members People with access (id, name, detail; never e-mail) Export and import GET /api/v1/files/{fileId}/export/{format} Export the canvas Export and import GET /api/v1/files/{fileId}/render Render the canvas as read-only HTML Export and import POST /api/v1/files/{fileId}/import Import Markdown, HTML or CSV into the canvas Export and import POST /api/v1/convert Stateless conversion Automation GET /api/v1/files/{fileId}/automations List automation rules Automation POST /api/v1/files/{fileId}/automations:test Test run a rule Automation GET /api/v1/files/{fileId}/automations/runs Automation run history Automation PUT /api/v1/files/{fileId}/automations/{ruleId} Create or replace a rule Automation DELETE /api/v1/files/{fileId}/automations/{ruleId} Delete a rule Automation POST /api/v1/files/{fileId}/automations/{ruleId}/enable Switch a rule on or off Search POST /api/v1/extract Extract search.json Search GET /api/v1/search Search across canvases Plugins GET /api/v1/plugins The organisation's plugins Plugins GET /api/v1/plugins/catalog Browse the registries Plugins GET /api/v1/plugins/catalog/{registry}/{pluginId} A plugin's details Plugins POST /api/v1/plugins/install Install a plugin for the organisation Plugins POST /api/v1/plugins/upload Upload a signed package Plugins POST /api/v1/plugins/refresh Check the registries now Plugins GET /api/v1/plugins/policy The organisation's plugin policy Plugins PUT /api/v1/plugins/policy Set the plugin policy Plugins GET /api/v1/plugins/requests Requests for plugins Plugins POST /api/v1/plugins/requests Request a plugin Plugins POST /api/v1/plugins/requests/{requestId}/decline Decline a request Plugins POST /api/v1/plugins/requests/{requestId}/close Close a request Plugins PATCH /api/v1/plugins/{pluginId} Switch a plugin on or off, pin or unpin Plugins DELETE /api/v1/plugins/{pluginId} Uninstall a plugin Plugins POST /api/v1/plugins/{pluginId}/update Approve an update Plugins POST /api/v1/plugins/{pluginId}/rollback Roll back to the previous version Links GET /api/v1/files/{fileId}/backlinks Canvases that link to this canvas Links DELETE /api/v1/links/files/{fileId} Drop a deleted file's links from the index Links POST /api/v1/links/index Backfill the link index from your files Links GET /api/v1/graph The link graph between canvases Events and sync GET /api/v1/files/{fileId}/events Change events of one file, as Server-Sent Events or (with a WebSocket upgrade) JSON text messages Events and sync POST /api/v1/files/{fileId}/sync-token A ticket for the room WebSocket, so a Yjs-native client syncs the CRDT directly Admin POST /api/v1/files/{fileId}/commit Save now (200 saved, 202 queued in the outbox, 409 conflict) Admin POST /api/v1/files/{fileId}/role Change a user's role live (none disconnects them) Admin DELETE /api/v1/files/{fileId}/session Final save, disconnect everyone, drop every ticket Admin POST /api/v1/files/{fileId}/members:invalidate The member list changed; drop cached answers Admin POST /api/v1/offline/revoke Revoke every offline copy of a person OpenAPI document GET /api/v1/openapi.json This document 0.1 routes (deprecated) POST /v1/files/{fileId}/patch Patch blocks (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/commit Save now (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/role Change a role (0.1) 0.1 routes (deprecated) DELETE /v1/files/{fileId}/session Close the session (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/members/invalidate Members changed (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/import Import (0.1) 0.1 routes (deprecated) POST /v1/convert Convert (0.1)
 
 ## No "try it" console
 
-This reference has no console that sends requests from the page. The site is static (GitHub Pages) with no OpenCanvas server behind it, and a console would mean pasting a host key or a user token into a web page. Use the samples with your own server: every one of them can be copied, and the language you pick is remembered on your device. Last changed 2026-11-28 .
+This reference has no console that sends requests from the page. The site is static (GitHub Pages) with no OpenCanvas server behind it, and a console would mean pasting a host key or a user token into a web page. Use the samples with your own server: every one of them can be copied, and the language you pick is remembered on your device. Last changed 2026-11-29 .
 
 
 # Authentication
@@ -8418,7 +8474,7 @@ Tokens live at most 15 minutes: an exp further ahead than that is refused ( 401 
 
 ## Errors
 
-Status Code When 401 UNAUTHENTICATED No credentials, an unknown host, or a wrong host key. 401 TOKEN_INVALID Signature, issuer, audience, a lifetime over 15 minutes, not yet valid, or no public base URL for the host. 401 TOKEN_EXPIRED The token's exp has passed. 403 SCOPE_REQUIRED The operation needs a scope the token lacks (admin operations: canvas:admin and token_admin ). 403 ROLE_FORBIDDEN The user's role on the file is too low, the file is not in files , or access was revoked. 403 FILES_REQUIRED No POST /access callback, and the token lists no files . 401 answers carry WWW-Authenticate: Bearer realm="opencanvas" (with error="invalid_token" for token problems). The MCP endpoint uses the same check with its own audience; see AI and MCP . Last changed 2026-11-28 .
+Status Code When 401 UNAUTHENTICATED No credentials, an unknown host, or a wrong host key. 401 TOKEN_INVALID Signature, issuer, audience, a lifetime over 15 minutes, not yet valid, or no public base URL for the host. 401 TOKEN_EXPIRED The token's exp has passed. 403 SCOPE_REQUIRED The operation needs a scope the token lacks (admin operations: canvas:admin and token_admin ). 403 ROLE_FORBIDDEN The user's role on the file is too low, the file is not in files , or access was revoked. 403 FILES_REQUIRED No POST /access callback, and the token lists no files . 401 answers carry WWW-Authenticate: Bearer realm="opencanvas" (with error="invalid_token" for token problems). The MCP endpoint uses the same check with its own audience; see AI and MCP . Last changed 2026-11-29 .
 
 
 # Errors
@@ -8445,7 +8501,7 @@ Authentication, the API switch, rate limits and availability: every /api/v1 oper
 
 ## Operation-specific
 
-Each operation's section in the reference lists the ones it can answer. Code Status Meaning BAD_INPUT 400 The request is not what the operation takes: the body is not a JSON object, a field is missing or has the wrong type, an op, mode, format or event type is unknown, or fileId is longer than 1,024 bytes. detail says which. readFile , findBlocks , batchBlocks , createDatabase , queryRows , upsertRows , addField , createBoard , addShapes , addComment , makeLive , setRole , streamEvents , search , offlineRevoke , testAutomation , saveAutomation , deleteAutomation , enableAutomation , listBacklinks , deleteFileLinks , indexLinks , getGraph CURSOR_INVALID 400 The cursor is not one this server signed for this file and query: changed, truncated, from another host, or sent with a different filter , sort or fields . Pass next_cursor back unchanged. listBlocks , queryRows IDEMPOTENCY_KEY_INVALID 400 The Idempotency-Key header is empty, longer than 255 bytes, or has characters outside visible ASCII. batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , makeLive , importFile , commitFile , setRole , invalidateMembers , testAutomation , saveAutomation , deleteAutomation , enableAutomation IMPORT_INVALID 400 The file could not be read: not UTF-8, a malformed CSV, or a diagram that is unreadable, too deep or declares entities. importFile , legacyImport INPUT_INVALID 400 Convert: the body is not a readable .ocanvas file. convert , legacyConvert ROLE_INVALID 400 role is not view , comment , edit or none . setRole , legacySetRole RULE_INVALID 400 The rule does not parse, names an action the host does not allow, or schedules more often than the minimum. saveAutomation RULE_LIMIT 400 The canvas has max_rules rules; delete one to add another. saveAutomation URL_NOT_ALLOWED 400 A URL call to an origin that is neither the host's callback origin nor in [host.automation] allow_origins (ADR-068). saveAutomation USER_TOKEN_REQUIRED 400 Search runs as a person, so the host's permissions apply; a host key has no person. search , listBacklinks , getGraph EXPORT_OFF 403 The host's export settings do not allow this format. exportFile HOST_KEY_REQUIRED 403 Index maintenance ( DELETE /api/v1/links/files/{fileId} , POST /api/v1/links/index ) is for your application, with the host key; a person's token is refused. deleteFileLinks , indexLinks IMPORT_OFF 403 The format is not in the host's [host.flags] import_formats , or the operator set OC_IMPORT=off . importFile , legacyImport LIVE_DEPTH 403 The canvas is itself a live file ( meta.kind = "live" ), which may not contain live blocks or references (the depth rule, docs/27 §2.2). makeLive AUTOMATION_OFF 404 The operator has not turned automation on for this host. listAutomations , testAutomation , listAutomationRuns , saveAutomation , deleteAutomation , enableAutomation BLOCK_NOT_FOUND 404 No block in the canvas has that blockId (the path's, an op's blockId , or a comment's blockId ). getBlock , batchBlocks , createDatabase , addComment , makeLive , importFile , legacyPatch , legacyImport DB_NOT_FOUND 404 The canvas has no database with that dbId . getDatabase FORMAT_UNSUPPORTED 404, 400 Export (404): the format in the path is not one of md , html , json , ocanvas , docx , pdf . Convert (400): from or to is not supported. exportFile , renderFile , convert , legacyConvert LINKS_OFF 404 Backlinks and the link index need [host.flags] links = true and a database (not Redis-only storage). listBacklinks , deleteFileLinks , indexLinks , getGraph LIVE_OFF 404 Live block operations need [host.flags] live_blocks = true in the host's entry of the hosts file. makeLive NOT_FOUND 404 An unknown database, board or comment thread id, or a path that is no API operation. getDatabase , queryRows , upsertRows , addField , createBoard , readBoard , addShapes , addComment RULE_NOT_FOUND 404 No rule with that id in this canvas. deleteAutomation , enableAutomation SEARCH_UNAVAILABLE 404 The host has not turned on [host.search] callback , or its GET /search answered 404, 405 or 501. search CONFIRMATION_REQUIRED 409 The batch deletes more than 5 blocks. Send it again with "confirm": true . batchBlocks CONFLICT 409 Your save callback answered that the file changed outside OpenCanvas; the host's conflict policy runs and the save is not retried. importFile , commitFile , legacyPatch , legacyCommit , legacyImport IDEMPOTENCY_IN_PROGRESS 409 A request with the same key is still running, on this or another node. Retry after Retry-After (1 second) to get its answer. batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , makeLive , importFile , commitFile , setRole , invalidateMembers , testAutomation , saveAutomation , deleteAutomation , enableAutomation CURSOR_EXPIRED 410 Cursors last an hour. Start the walk again without one. listBlocks , queryRows FILE_GONE 410 Your POST /access answered 410 (or gone ) for the canvas asked about. listBacklinks , getGraph STALE_BLOCK 412 A block op's ifMatch or the If-Match header names a revision that is no longer current. fresh carries the current state: the changed blocks with their rev and Markdown, or the document rev . Nothing was applied. batchBlocks BODY_TOO_LARGE 413 The request body is over the server's limit (at least 5 MiB, the import limit). batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , importFile , commitFile , setRole , invalidateMembers , convert , extract , offlineRevoke , testAutomation , saveAutomation , enableAutomation DOC_TOO_LARGE 413 The change would make the canvas larger than the server's document limit. importFile , legacyPatch , legacyImport IMPORT_TOO_LARGE 413 The file is over 5 MiB, or a CSV has more than 10,000 rows or 200 columns. importFile , legacyImport EXTRACT_TOO_SLOW 422 Extraction has a 2 s budget per file. extract IDEMPOTENCY_KEY_REUSED 422 The key was used in the last 24 hours with another method, path or body. Use a new key for a new request. batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , makeLive , importFile , commitFile , setRole , invalidateMembers , testAutomation , saveAutomation , deleteAutomation , enableAutomation NOT_OCANVAS 422 The extract body is not a readable .ocanvas (or not UTF-8 Markdown). extract TOO_MANY_STREAMS 429 A server holds at most 100 event streams per file. Close one, or share one stream between your workers. streamEvents LIVE_CREATE_UNSUPPORTED 501 Your POST {callback_base}/files answered 404, 405 or 501: "Make live" needs it. makeLive PDF_RENDERER_NOT_CONFIGURED 501 PDF needs the operator to run the Gotenberg sidecar and set OC_PDF_RENDERER . exportFile , convert , legacyConvert HOST_ERROR 502 The host's search callback failed or answered something that is not a search answer. search HOST_UNAVAILABLE 502 Your load or save callback failed or timed out, so the file could not be loaded or saved. readFile , batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , exportFile , renderFile , makeLive , importFile , legacyPatch , legacyImport , listAutomations , testAutomation , listAutomationRuns , saveAutomation , deleteAutomation , enableAutomation ROOM_UNAVAILABLE 503 The change could not be stored in the live room. Retry. importFile , legacyPatch , legacyImport HOST_TIMEOUT 504 The host's search callback took longer than [host.search] timeout_ms (default 8 s). search
+Each operation's section in the reference lists the ones it can answer. Code Status Meaning BAD_INPUT 400 The request is not what the operation takes: the body is not a JSON object, a field is missing or has the wrong type, an op, mode, format or event type is unknown, or fileId is longer than 1,024 bytes. detail says which. readFile , findBlocks , batchBlocks , createDatabase , queryRows , upsertRows , addField , createBoard , addShapes , addComment , makeLive , setRole , streamEvents , search , offlineRevoke , testAutomation , saveAutomation , deleteAutomation , enableAutomation , listBacklinks , deleteFileLinks , indexLinks , getGraph , installPlugin , putPluginPolicy , requestPlugin , declinePluginRequest , patchPlugin , updatePlugin CURSOR_INVALID 400 The cursor is not one this server signed for this file and query: changed, truncated, from another host, or sent with a different filter , sort or fields . Pass next_cursor back unchanged. listBlocks , queryRows IDEMPOTENCY_KEY_INVALID 400 The Idempotency-Key header is empty, longer than 255 bytes, or has characters outside visible ASCII. batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , makeLive , importFile , commitFile , setRole , invalidateMembers , testAutomation , saveAutomation , deleteAutomation , enableAutomation IMPORT_INVALID 400 The file could not be read: not UTF-8, a malformed CSV, or a diagram that is unreadable, too deep or declares entities. importFile , legacyImport INPUT_INVALID 400 Convert: the body is not a readable .ocanvas file. convert , legacyConvert ROLE_INVALID 400 role is not view , comment , edit or none . setRole , legacySetRole RULE_INVALID 400 The rule does not parse, names an action the host does not allow, or schedules more often than the minimum. saveAutomation RULE_LIMIT 400 The canvas has max_rules rules; delete one to add another. saveAutomation URL_NOT_ALLOWED 400 A URL call to an origin that is neither the host's callback origin nor in [host.automation] allow_origins (ADR-068). saveAutomation USER_TOKEN_REQUIRED 400 Search runs as a person, so the host's permissions apply; a host key has no person. search , listBacklinks , getGraph EXPORT_OFF 403 The host's export settings do not allow this format. exportFile HOST_KEY_REQUIRED 403 Index maintenance ( DELETE /api/v1/links/files/{fileId} , POST /api/v1/links/index ) is for your application, with the host key; a person's token is refused. deleteFileLinks , indexLinks , getPlugins , listPluginCatalog , getPluginDetails , installPlugin , uploadPlugin , refreshPlugins , getPluginPolicy , putPluginPolicy , listPluginRequests , requestPlugin , declinePluginRequest , closePluginRequest , patchPlugin , removePlugin , updatePlugin , rollbackPlugin IMPORT_OFF 403 The format is not in the host's [host.flags] import_formats , or the operator set OC_IMPORT=off . importFile , legacyImport LIVE_DEPTH 403 The canvas is itself a live file ( meta.kind = "live" ), which may not contain live blocks or references (the depth rule, docs/27 §2.2). makeLive PLUGIN_ADMIN_REQUIRED 403 Installing, updating, removing, the policy and answering requests are for plugin admins: the host key, or a launch token with perms.plugins: "admin" . People may request (unless the policy is "Only admins"), or install plugins on the allowed list in "anyone" mode. installPlugin , uploadPlugin , refreshPlugins , putPluginPolicy , requestPlugin , declinePluginRequest , closePluginRequest , patchPlugin , removePlugin , updatePlugin , rollbackPlugin PLUGIN_CEILING 403 The plugin asks for a permission above the operator's or the host's ceiling. who says which. installPlugin , requestPlugin , updatePlugin PLUGIN_SERVER_OFF 403 The plugin has server parts, and the operator ( [plugins] server_code ) or the host's policy does not allow them. who says which. installPlugin , requestPlugin , updatePlugin PLUGIN_SOURCE_OFF 403 The registry (or uploads) is switched off by the host's policy or the operator. installPlugin , uploadPlugin AUTOMATION_OFF 404 The operator has not turned automation on for this host. listAutomations , testAutomation , listAutomationRuns , saveAutomation , deleteAutomation , enableAutomation BLOCK_NOT_FOUND 404 No block in the canvas has that blockId (the path's, an op's blockId , or a comment's blockId ). getBlock , batchBlocks , createDatabase , addComment , makeLive , importFile , legacyPatch , legacyImport DB_NOT_FOUND 404 The canvas has no database with that dbId . getDatabase FORMAT_UNSUPPORTED 404, 400 Export (404): the format in the path is not one of md , html , json , ocanvas , docx , pdf . Convert (400): from or to is not supported. exportFile , renderFile , convert , legacyConvert LINKS_OFF 404 Backlinks and the link index need [host.flags] links = true and a database (not Redis-only storage). listBacklinks , deleteFileLinks , indexLinks , getGraph LIVE_OFF 404 Live block operations need [host.flags] live_blocks = true in the host's entry of the hosts file. makeLive NOT_FOUND 404 An unknown database, board or comment thread id, or a path that is no API operation. getDatabase , queryRows , upsertRows , addField , createBoard , readBoard , addShapes , addComment PLUGINS_OFF 404 The operator has no [plugins] configuration, or the host has not set [host.flags] plugins = true . getPlugins , listPluginCatalog , getPluginDetails , installPlugin , uploadPlugin , refreshPlugins , getPluginPolicy , putPluginPolicy , listPluginRequests , requestPlugin , declinePluginRequest , closePluginRequest , patchPlugin , removePlugin , updatePlugin , rollbackPlugin PLUGIN_NOT_FOUND 404 No such registry, plugin, version, install or request for this host. getPluginDetails , installPlugin , requestPlugin , declinePluginRequest , closePluginRequest , patchPlugin , removePlugin , updatePlugin , rollbackPlugin RULE_NOT_FOUND 404 No rule with that id in this canvas. deleteAutomation , enableAutomation SEARCH_UNAVAILABLE 404 The host has not turned on [host.search] callback , or its GET /search answered 404, 405 or 501. search CONFIRMATION_REQUIRED 409 The batch deletes more than 5 blocks. Send it again with "confirm": true . batchBlocks CONFLICT 409 Your save callback answered that the file changed outside OpenCanvas; the host's conflict policy runs and the save is not retried. importFile , commitFile , legacyPatch , legacyCommit , legacyImport IDEMPOTENCY_IN_PROGRESS 409 A request with the same key is still running, on this or another node. Retry after Retry-After (1 second) to get its answer. batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , makeLive , importFile , commitFile , setRole , invalidateMembers , testAutomation , saveAutomation , deleteAutomation , enableAutomation PLUGIN_CONSENT_REQUIRED 409 accept must list every permission the package asks for (flat names such as canvas.write , network:https://… ). The answer's permissions is the full list to show and accept. installPlugin , updatePlugin PLUGIN_NO_ROLLBACK 409 Roll back needs the version before the last update, still on this server. rollbackPlugin CURSOR_EXPIRED 410 Cursors last an hour. Start the walk again without one. listBlocks , queryRows FILE_GONE 410 Your POST /access answered 410 (or gone ) for the canvas asked about. listBacklinks , getGraph STALE_BLOCK 412 A block op's ifMatch or the If-Match header names a revision that is no longer current. fresh carries the current state: the changed blocks with their rev and Markdown, or the document rev . Nothing was applied. batchBlocks BODY_TOO_LARGE 413 The request body is over the server's limit (at least 5 MiB, the import limit). batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , importFile , commitFile , setRole , invalidateMembers , convert , extract , offlineRevoke , testAutomation , saveAutomation , enableAutomation DOC_TOO_LARGE 413 The change would make the canvas larger than the server's document limit. importFile , legacyPatch , legacyImport IMPORT_TOO_LARGE 413 The file is over 5 MiB, or a CSV has more than 10,000 rows or 200 columns. importFile , legacyImport EXTRACT_TOO_SLOW 422 Extraction has a 2 s budget per file. extract IDEMPOTENCY_KEY_REUSED 422 The key was used in the last 24 hours with another method, path or body. Use a new key for a new request. batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , makeLive , importFile , commitFile , setRole , invalidateMembers , testAutomation , saveAutomation , deleteAutomation , enableAutomation NOT_OCANVAS 422 The extract body is not a readable .ocanvas (or not UTF-8 Markdown). extract PLUGIN_BAD_SIGNATURE 422 A signature does not verify. installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_INCOMPATIBLE 422, 403 engines.opencanvas does not include this server's version. installPlugin , uploadPlugin , requestPlugin , updatePlugin , rollbackPlugin PLUGIN_INVALID 422 The package is not a well-formed .ocplugin : zip, manifest, paths, sizes, icon or screenshots. installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_NOT_IN_INDEX 422 The package is signed but not listed in the registry's current index (for uploads: in no configured registry). installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_REVOKED 422, 403 The version, the plugin or its publisher is revoked in the signed index; it cannot be installed, pinned or rolled back to. installPlugin , uploadPlugin , requestPlugin , updatePlugin , rollbackPlugin PLUGIN_TAMPERED 422 A file differs from the hash in the manifest, a file is not named in it or is missing, or the package differs from the version in the index. installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_UNKNOWN_KEY 422 Signed by a key that is not registered for the publisher (or is not the marketplace's). installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_UNSIGNED 422, 403 A required signature is missing. Unsigned packages come only from a private registry the operator names with allow_unsigned . installPlugin , uploadPlugin , requestPlugin , updatePlugin , rollbackPlugin TOO_MANY_STREAMS 429 A server holds at most 100 event streams per file. Close one, or share one stream between your workers. streamEvents LIVE_CREATE_UNSUPPORTED 501 Your POST {callback_base}/files answered 404, 405 or 501: "Make live" needs it. makeLive PDF_RENDERER_NOT_CONFIGURED 501 PDF needs the operator to run the Gotenberg sidecar and set OC_PDF_RENDERER . exportFile , convert , legacyConvert HOST_ERROR 502 The host's search callback failed or answered something that is not a search answer. search HOST_UNAVAILABLE 502 Your load or save callback failed or timed out, so the file could not be loaded or saved. readFile , batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , exportFile , renderFile , makeLive , importFile , legacyPatch , legacyImport , listAutomations , testAutomation , listAutomationRuns , saveAutomation , deleteAutomation , enableAutomation INDEX_EXPIRED 503 The registry's signed index is past its expires (it is refreshed at least weekly); installed plugins keep running. installPlugin , updatePlugin PLUGIN_REGISTRY_UNAVAILABLE 503, 422 The registry's signed index has not been fetched yet, or the package could not be downloaded. installPlugin , updatePlugin ROOM_UNAVAILABLE 503 The change could not be stored in the live room. Retry. importFile , legacyPatch , legacyImport HOST_TIMEOUT 504 The host's search callback took longer than [host.search] timeout_ms (default 8 s). search
 
 ## Router fallbacks
 
@@ -8457,7 +8513,7 @@ The deprecated /v1/... routes answer {"error": {"code", "message"}} with these a
 
 ## The 0.1 routes
 
-The deprecated /v1/files/{fileId}/... routes keep their old error shape, {"error": {"code": "...", "message": "..."}} , with the same codes. Only /api/v1 answers problem details. Last changed 2026-11-28 .
+The deprecated /v1/files/{fileId}/... routes keep their old error shape, {"error": {"code": "...", "message": "..."}} , with the same codes. Only /api/v1 answers problem details. Last changed 2026-11-29 .
 
 
 # Pagination
@@ -8482,7 +8538,7 @@ Opaque and signed. Do not build or change them; a changed cursor answers 400 CUR
 
 ## Errors
 
-Status Code When 400 CURSOR_INVALID Not a cursor this server signed for this file and query. 410 CURSOR_EXPIRED Older than an hour. 400 BAD_INPUT filter or sort is not a JSON array. Last changed 2026-11-28 .
+Status Code When 400 CURSOR_INVALID Not a cursor this server signed for this file and query. 410 CURSOR_EXPIRED Older than an hour. 400 BAD_INPUT filter or sort is not a JSON array. Last changed 2026-11-29 .
 
 
 # Idempotency
@@ -8511,7 +8567,7 @@ The request's hash and the write's answer: ids, counts and revisions. Never docu
 
 ## In the clients
 
-The TypeScript and Rust clients send a random key on every write and reuse it for each retry of that call. Pass your own key when a retry may come from another process (a job queue that re-runs a job after a crash): Your own key curl TypeScript Rust Python curl -s -X POST "https://canvas.example.com/api/v1/files/doc_1/comments" \ -H "X-OpenCanvas-Host: acme" -H "X-OpenCanvas-Key: $OC_API_KEY" \ -H "Content-Type: application/json" \ -H "Idempotency-Key: remind-2026-11-25-doc_1" \ -d '{"text": "Is Friday still right?", "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"}' const res = await oc.call( "addComment", { fileId: "doc_1", body: { text: "Is Friday still right?", blockId: "b_01m87jv4rtkdxymn93jwtx35sk" } }, { idempotencyKey: "remind-2026-11-25-doc_1" }, ); console.log(res.replayed); // true when the server answered from the stored result use opencanvas_client::{CallOptions, Params}; use serde_json::json; let res = oc .call( "addComment", &Params::file("doc_1").json(json!({"text": "Is Friday still right?", "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"})), &CallOptions::key("remind-2026-11-25-doc_1"), ) .await?; println!("replayed: {}", res.replayed); r = api.post( f"{BASE}/files/doc_1/comments", json={"text": "Is Friday still right?", "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"}, headers={"Idempotency-Key": "remind-2026-11-25-doc_1"}, timeout=30, ) replayed = r.headers.get("Idempotency-Replayed") == "true" Last changed 2026-11-28 .
+The TypeScript and Rust clients send a random key on every write and reuse it for each retry of that call. Pass your own key when a retry may come from another process (a job queue that re-runs a job after a crash): Your own key curl TypeScript Rust Python curl -s -X POST "https://canvas.example.com/api/v1/files/doc_1/comments" \ -H "X-OpenCanvas-Host: acme" -H "X-OpenCanvas-Key: $OC_API_KEY" \ -H "Content-Type: application/json" \ -H "Idempotency-Key: remind-2026-11-25-doc_1" \ -d '{"text": "Is Friday still right?", "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"}' const res = await oc.call( "addComment", { fileId: "doc_1", body: { text: "Is Friday still right?", blockId: "b_01m87jv4rtkdxymn93jwtx35sk" } }, { idempotencyKey: "remind-2026-11-25-doc_1" }, ); console.log(res.replayed); // true when the server answered from the stored result use opencanvas_client::{CallOptions, Params}; use serde_json::json; let res = oc .call( "addComment", &Params::file("doc_1").json(json!({"text": "Is Friday still right?", "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"})), &CallOptions::key("remind-2026-11-25-doc_1"), ) .await?; println!("replayed: {}", res.replayed); r = api.post( f"{BASE}/files/doc_1/comments", json={"text": "Is Friday still right?", "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"}, headers={"Idempotency-Key": "remind-2026-11-25-doc_1"}, timeout=30, ) replayed = r.headers.get("Idempotency-Replayed") == "true" Last changed 2026-11-29 .
 
 
 # Rate limits
@@ -8536,7 +8592,7 @@ The answer is 429 RATE_LIMITED with Retry-After (seconds). Wait that long, then 
 
 ## Other limits
 
-At most 100 event streams per file on one server ( 429 TOO_MANY_STREAMS ). At most 200 rows per rows:upsert and per page of queryRows ; at most 100 blocks per page of listBlocks . Import files up to 5 MiB; CSV up to 10,000 rows and 200 columns ( 413 IMPORT_TOO_LARGE ). A batch that deletes more than 5 blocks needs "confirm": true . Last changed 2026-11-28 .
+At most 100 event streams per file on one server ( 429 TOO_MANY_STREAMS ). At most 200 rows per rows:upsert and per page of queryRows ; at most 100 blocks per page of listBlocks . Import files up to 5 MiB; CSV up to 10,000 rows and 200 columns ( 413 IMPORT_TOO_LARGE ). A batch that deletes more than 5 blocks needs "confirm": true . Last changed 2026-11-29 .
 
 
 # Events
@@ -8569,7 +8625,7 @@ At most 100 streams per file on one server: 429 TOO_MANY_STREAMS . Share one str
 
 ## Sync the document itself
 
-A Yjs-native program (yrs, Yjs, y-crdt bindings) can hold the CRDT document instead of calling the API per change: POST /api/v1/files/{fileId}/sync-token answers a ticket for the room WebSocket. {"ticket": "01M87JV4T23GYQ773ZF1WN91VA", "room": "r_2whbv4nncveupmqu35cywoidfe", "role": "edit", "url": "/v1/collab/r_2whbv4nncveupmqu35cywoidfe?ticket=01M87JV4T23GYQ773ZF1WN91VA", "expiresAt": 1795551874, "connectWithinSecs": 60} Connect a y-websocket client to url within 60 seconds. role is the effective one, min(scope, role) : a canvas:read token gets view , and the room refuses its writes as it would a viewer's. The session ends at expiresAt (at most 15 minutes, never after the token's exp ); ask for a new ticket to continue. The answer is a credential: Cache-Control: no-store , and it is never stored for idempotent replays. See createSyncToken . Last changed 2026-11-28 .
+A Yjs-native program (yrs, Yjs, y-crdt bindings) can hold the CRDT document instead of calling the API per change: POST /api/v1/files/{fileId}/sync-token answers a ticket for the room WebSocket. {"ticket": "01M87JV4T23GYQ773ZF1WN91VA", "room": "r_2whbv4nncveupmqu35cywoidfe", "role": "edit", "url": "/v1/collab/r_2whbv4nncveupmqu35cywoidfe?ticket=01M87JV4T23GYQ773ZF1WN91VA", "expiresAt": 1795551874, "connectWithinSecs": 60} Connect a y-websocket client to url within 60 seconds. role is the effective one, min(scope, role) : a canvas:read token gets view , and the room refuses its writes as it would a viewer's. The session ends at expiresAt (at most 15 minutes, never after the token's exp ); ask for a new ticket to continue. The answer is a credential: Cache-Control: no-store , and it is never stored for idempotent replays. See createSyncToken . Last changed 2026-11-29 .
 
 
 # Webhooks
@@ -8606,7 +8662,7 @@ Answer any 2xx quickly (10-second timeout) and do the work afterwards. Your answ
 
 ## Metrics
 
-oc_webhook_deliveries_total{host,result} ( ok , retry , rejected , gave_up , refused ) and oc_webhook_delivery_seconds{host} (one attempt's time), on the operations dashboard's "Webhooks" row. Last changed 2026-11-28 .
+oc_webhook_deliveries_total{host,result} ( ok , retry , rejected , gave_up , refused ) and oc_webhook_delivery_seconds{host} (one attempt's time), on the operations dashboard's "Webhooks" row. Last changed 2026-11-29 .
 
 
 # SDKs
@@ -8643,7 +8699,7 @@ crates/oc-server/api/conformance.json is one list of scenarios that both clients
 
 ## Block SDK
 
-To add your own block types to the editor rather than call the API, use @opencanvas/block-sdk . It is a different package: blocks run sandboxed inside the canvas, not on your server. See the Block SDK guide . Last changed 2026-11-28 .
+To add your own block types to the editor rather than call the API, use @opencanvas/block-sdk . It is a different package: blocks run sandboxed inside the canvas, not on your server. See the Block SDK guide . Last changed 2026-11-29 .
 
 
 # API changelog
@@ -10392,6 +10448,667 @@ Errors: API_OFF (404), UNAUTHENTICATED (401), TOKEN_INVALID (401), TOKEN_EXPIRED
 
 Example:
 curl -s "https://canvas.example.com/api/v1/search?q=SSO&scope=all&cursor=p2&limit=20" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY"
+
+
+# API reference: Plugins
+
+URL: https://canvas.casualoffice.org/api/reference/plugins.html
+
+The organisation's plugins: browse the registries, install with consent, updates, roll back, policy and requests (ADR-083).
+
+## The organisation's plugins
+
+GET /api/v1/plugins (operationId getPlugins)
+
+The operator's limits (registries, server code, uploads), the host's policy, every installed plugin with its version, state and any update that waits for approval (with the permissions it adds), and each registry's index (version, expiry, last error). Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Response 200 (application/json), example:
+{
+  "admin": true,
+  "operator": {
+    "serverCode": false,
+    "uploads": true
+  },
+  "policy": {
+    "install": "request",
+    "allowed": [],
+    "sourcesOff": [],
+    "server": true,
+    "network": [
+      "https://api.github.com"
+    ],
+    "ceilings": {
+      "members": "ask",
+      "connections": "ask"
+    },
+    "autoUpdate": true
+  },
+  "installed": [
+    {
+      "id": "acme.okr",
+      "registry": "marketplace",
+      "version": "1.0.1",
+      "previous": "1.0.0",
+      "enabled": true,
+      "pinned": false,
+      "state": "active",
+      "reason": "",
+      "approved": [],
+      "update": null
+    }
+  ],
+  "indexes": [
+    {
+      "registry": "marketplace",
+      "version": 2184,
+      "expires": 1796497650,
+      "fresh": true,
+      "error": null
+    }
+  ],
+  "checkedAt": 1795892850,
+  "openRequests": 1
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500)
+
+Example:
+curl -s "https://canvas.example.com/api/v1/plugins" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY"
+
+## Browse the registries
+
+GET /api/v1/plugins/catalog (operationId listPluginCatalog)
+
+The newest compatible version of every plugin in every registry the operator connected, with its standing for this host (`ok`, `approval` with the permissions an admin must accept, or `blocked` with the reason and who can change it). Blocked plugins stay listed. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Parameters:
+- q (query, string): Search in id, title and summary
+
+Response 200 (application/json), example:
+{
+  "items": [
+    {
+      "id": "acme.okr",
+      "version": "1.0.0",
+      "title": "OKR goals",
+      "summary": "Objectives and key results.",
+      "registry": "marketplace",
+      "registryTitle": "OpenCanvas Marketplace",
+      "verified": true,
+      "kinds": [
+        "block"
+      ],
+      "permissions": {
+        "canvas": "none",
+        "view.rows": false,
+        "members": false,
+        "network": [],
+        "server": false,
+        "connections": [],
+        "files.input": false
+      },
+      "standing": {
+        "state": "ok",
+        "needs": []
+      },
+      "action": "install"
+    }
+  ],
+  "admin": true,
+  "install": "request"
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500)
+
+Example:
+curl -s "https://canvas.example.com/api/v1/plugins/catalog?q=okr" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY"
+
+## A plugin's details
+
+GET /api/v1/plugins/catalog/{registry}/{pluginId} (operationId getPluginDetails)
+
+Every version (with revocations), the publisher and its key ids, the index it is in (version, expiry, required signatures) and, once installed here, the signature verdict and the files in the package. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Parameters:
+- registry (path, string, required): The registry name from the operator's configuration
+- pluginId (path, string, required): The plugin id (`publisher.name`)
+
+Response 200 (application/json), example:
+{
+  "id": "acme.okr",
+  "version": "1.0.0",
+  "title": "OKR goals",
+  "summary": "Objectives and key results.",
+  "registry": "marketplace",
+  "registryTitle": "OpenCanvas Marketplace",
+  "verified": true,
+  "kinds": [
+    "block"
+  ],
+  "permissions": {
+    "canvas": "none",
+    "view.rows": false,
+    "members": false,
+    "network": [],
+    "server": false,
+    "connections": [],
+    "files.input": false
+  },
+  "standing": {
+    "state": "ok",
+    "needs": []
+  },
+  "action": "install"
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500), PLUGIN_NOT_FOUND (404)
+
+Example:
+curl -s "https://canvas.example.com/api/v1/plugins/catalog/marketplace/acme.okr" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY"
+
+## Install a plugin for the organisation
+
+POST /api/v1/plugins/install (operationId installPlugin)
+
+Downloads (or takes an uploaded copy of) the version, checks every file against its manifest, both signatures against the registry's signed index, `engines` against this server and the policy, then installs it for everyone in the organisation. `accept` must list every permission the package asks for, or the answer is 409 with the list. `requestId` closes that request as approved. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Request body (application/json), example:
+{
+  "registry": "marketplace",
+  "id": "acme.okr",
+  "accept": [
+    "network:https://okr.acme.example"
+  ]
+}
+
+Response 200 (application/json), example:
+{
+  "installed": {
+    "id": "acme.okr",
+    "version": "1.0.0",
+    "registry": "marketplace",
+    "previous": ""
+  },
+  "kinds": [
+    "block"
+  ]
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500), BAD_INPUT (400), PLUGIN_ADMIN_REQUIRED (403), PLUGIN_NOT_FOUND (404), PLUGIN_CONSENT_REQUIRED (409), PLUGIN_SOURCE_OFF (403), PLUGIN_SERVER_OFF (403), PLUGIN_CEILING (403), PLUGIN_REGISTRY_UNAVAILABLE (503/422), INDEX_EXPIRED (503), PLUGIN_TAMPERED (422), PLUGIN_INVALID (422), PLUGIN_UNSIGNED (422/403), PLUGIN_UNKNOWN_KEY (422), PLUGIN_BAD_SIGNATURE (422), PLUGIN_REVOKED (422/403), PLUGIN_NOT_IN_INDEX (422), PLUGIN_INCOMPATIBLE (422/403)
+
+Example:
+curl -s -X POST "https://canvas.example.com/api/v1/plugins/install" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "registry": "marketplace",
+    "id": "acme.okr",
+    "accept": [
+      "network:https://okr.acme.example"
+    ]
+  }'
+
+## Upload a signed package
+
+POST /api/v1/plugins/upload (operationId uploadPlugin)
+
+For servers without access to the registry: an admin uploads an `.ocplugin`. It must be listed, with the same hash, in the index of a registry the operator configured (an offline bundle is a `file://` registry), and pass the same checks as a download. It is kept for an install. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Request body (application/octet-stream), example:
+<.ocplugin bytes>
+
+Response 200 (application/json), example:
+{
+  "registry": "marketplace",
+  "id": "acme.okr",
+  "version": "1.0.0",
+  "permissions": []
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500), PLUGIN_ADMIN_REQUIRED (403), PLUGIN_SOURCE_OFF (403), PLUGIN_TAMPERED (422), PLUGIN_INVALID (422), PLUGIN_UNSIGNED (422/403), PLUGIN_UNKNOWN_KEY (422), PLUGIN_BAD_SIGNATURE (422), PLUGIN_REVOKED (422/403), PLUGIN_NOT_IN_INDEX (422), PLUGIN_INCOMPATIBLE (422/403)
+
+Example:
+curl -s -X POST "https://canvas.example.com/api/v1/plugins/upload" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY" \
+  --data-binary @notes.md
+
+## Check the registries now
+
+POST /api/v1/plugins/refresh (operationId refreshPlugins)
+
+Fetches every registry's signed index now (as the hourly check does), applies updates that need no approval, switches revoked plugins off, and answers the overview. An index older than the accepted one, or past its expiry, is refused; the reason is in `indexes[].error`. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Response 200 (application/json), example:
+{
+  "admin": true,
+  "operator": {
+    "serverCode": false,
+    "uploads": true
+  },
+  "policy": {
+    "install": "request",
+    "allowed": [],
+    "sourcesOff": [],
+    "server": true,
+    "network": [
+      "https://api.github.com"
+    ],
+    "ceilings": {
+      "members": "ask",
+      "connections": "ask"
+    },
+    "autoUpdate": true
+  },
+  "installed": [
+    {
+      "id": "acme.okr",
+      "registry": "marketplace",
+      "version": "1.0.1",
+      "previous": "1.0.0",
+      "enabled": true,
+      "pinned": false,
+      "state": "active",
+      "reason": "",
+      "approved": [],
+      "update": null
+    }
+  ],
+  "indexes": [
+    {
+      "registry": "marketplace",
+      "version": 2184,
+      "expires": 1796497650,
+      "fresh": true,
+      "error": null
+    }
+  ],
+  "checkedAt": 1795892850,
+  "openRequests": 1
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500), PLUGIN_ADMIN_REQUIRED (403)
+
+Example:
+curl -s -X POST "https://canvas.example.com/api/v1/plugins/refresh" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY"
+
+## The organisation's plugin policy
+
+GET /api/v1/plugins/policy (operationId getPluginPolicy)
+
+Who can install, sources switched off, server plugins, allowed network origins, permission ceilings and automatic updates. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Response 200 (application/json), example:
+{
+  "policy": {
+    "install": "request",
+    "allowed": [],
+    "sourcesOff": [],
+    "server": true,
+    "network": [
+      "https://api.github.com"
+    ],
+    "ceilings": {
+      "members": "ask",
+      "connections": "ask"
+    },
+    "autoUpdate": true
+  }
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500)
+
+Example:
+curl -s "https://canvas.example.com/api/v1/plugins/policy" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY"
+
+## Set the plugin policy
+
+PUT /api/v1/plugins/policy (operationId putPluginPolicy)
+
+Replaces the host's policy, within the operator's limits (signatures and server code are the operator's). Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Request body (application/json), example:
+{
+  "install": "request",
+  "allowed": [],
+  "sourcesOff": [],
+  "server": true,
+  "network": [
+    "https://api.github.com"
+  ],
+  "ceilings": {
+    "members": "ask",
+    "connections": "ask"
+  },
+  "autoUpdate": true
+}
+
+Response 200 (application/json), example:
+{
+  "policy": {
+    "install": "request",
+    "allowed": [],
+    "sourcesOff": [],
+    "server": true,
+    "network": [
+      "https://api.github.com"
+    ],
+    "ceilings": {
+      "members": "ask",
+      "connections": "ask"
+    },
+    "autoUpdate": true
+  }
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500), BAD_INPUT (400), PLUGIN_ADMIN_REQUIRED (403)
+
+Example:
+curl -s -X PUT "https://canvas.example.com/api/v1/plugins/policy" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "install": "request",
+    "allowed": [],
+    "sourcesOff": [],
+    "server": true,
+    "network": [
+      "https://api.github.com"
+    ],
+    "ceilings": {
+      "members": "ask",
+      "connections": "ask"
+    },
+    "autoUpdate": true
+  }'
+
+## Requests for plugins
+
+GET /api/v1/plugins/requests (operationId listPluginRequests)
+
+Requests from people, newest first (kept 90 days). Admins see all; a person sees their own. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Response 200 (application/json), example:
+{
+  "items": [
+    {
+      "id": "01JD7Q3S6Z5N9K2V4X8B1C0M7R",
+      "registry": "marketplace",
+      "pluginId": "acme.okr",
+      "user": {
+        "id": "u_2",
+        "name": "Lea Fischer"
+      },
+      "reason": "Quarterly goals",
+      "state": "open",
+      "answer": "",
+      "createdAt": 1795892850,
+      "closedAt": 0
+    }
+  ]
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500)
+
+Example:
+curl -s "https://canvas.example.com/api/v1/plugins/requests" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY"
+
+## Request a plugin
+
+POST /api/v1/plugins/requests (operationId requestPlugin)
+
+A person asks the organisation's admins for a plugin, with an optional reason (at most 500 characters). Asking again answers the open request. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Request body (application/json), example:
+{
+  "registry": "marketplace",
+  "id": "acme.okr",
+  "reason": "Quarterly goals"
+}
+
+Response 200 (application/json), example:
+{
+  "request": {
+    "id": "01JD7Q3S6Z5N9K2V4X8B1C0M7R",
+    "registry": "marketplace",
+    "pluginId": "acme.okr",
+    "user": {
+      "id": "u_2",
+      "name": "Lea Fischer"
+    },
+    "reason": "Quarterly goals",
+    "state": "open",
+    "answer": "",
+    "createdAt": 1795892850,
+    "closedAt": 0
+  }
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500), BAD_INPUT (400), PLUGIN_ADMIN_REQUIRED (403), PLUGIN_NOT_FOUND (404), RATE_LIMITED (429), PLUGIN_UNSIGNED (422/403), PLUGIN_SERVER_OFF (403), PLUGIN_CEILING (403), PLUGIN_INCOMPATIBLE (422/403), PLUGIN_REVOKED (422/403)
+
+Example:
+curl -s -X POST "https://canvas.example.com/api/v1/plugins/requests" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "registry": "marketplace",
+    "id": "acme.okr",
+    "reason": "Quarterly goals"
+  }'
+
+## Decline a request
+
+POST /api/v1/plugins/requests/{requestId}/decline (operationId declinePluginRequest)
+
+Declines with an optional reason the person sees. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Parameters:
+- requestId (path, string, required): The request id
+
+Request body (application/json), example:
+{
+  "reason": "We use the built-in board for this."
+}
+
+Response 200 (application/json), example:
+{
+  "request": {
+    "id": "01JD7Q3S6Z5N9K2V4X8B1C0M7R",
+    "registry": "marketplace",
+    "pluginId": "acme.okr",
+    "user": {
+      "id": "u_2",
+      "name": "Lea Fischer"
+    },
+    "reason": "Quarterly goals",
+    "state": "declined",
+    "answer": "",
+    "createdAt": 1795892850,
+    "closedAt": 0
+  }
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500), PLUGIN_ADMIN_REQUIRED (403), PLUGIN_NOT_FOUND (404), BAD_INPUT (400)
+
+Example:
+curl -s -X POST "https://canvas.example.com/api/v1/plugins/requests/01JD7Q3S6Z5N9K2V4X8B1C0M7R/decline" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"reason": "We use the built-in board for this."}'
+
+## Close a request
+
+POST /api/v1/plugins/requests/{requestId}/close (operationId closePluginRequest)
+
+Closes a request (for example when the plugin is already installed). Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Parameters:
+- requestId (path, string, required): The request id
+
+Response 200 (application/json), example:
+{
+  "request": {
+    "id": "01JD7Q3S6Z5N9K2V4X8B1C0M7R",
+    "registry": "marketplace",
+    "pluginId": "acme.okr",
+    "user": {
+      "id": "u_2",
+      "name": "Lea Fischer"
+    },
+    "reason": "Quarterly goals",
+    "state": "closed",
+    "answer": "",
+    "createdAt": 1795892850,
+    "closedAt": 0
+  }
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500), PLUGIN_ADMIN_REQUIRED (403), PLUGIN_NOT_FOUND (404)
+
+Example:
+curl -s -X POST "https://canvas.example.com/api/v1/plugins/requests/01JD7Q3S6Z5N9K2V4X8B1C0M7R/close" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY"
+
+## Switch a plugin on or off, pin or unpin
+
+PATCH /api/v1/plugins/{pluginId} (operationId patchPlugin)
+
+Off keeps the plugin installed but unused: canvases show their saved copies, as for a missing block package. A pinned version never updates on its own. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Parameters:
+- pluginId (path, string, required): The plugin id (`publisher.name`)
+
+Request body (application/json), example:
+{
+  "enabled": false
+}
+
+Response 200 (application/json), example:
+{
+  "installed": {
+    "id": "acme.okr",
+    "version": "1.0.1",
+    "enabled": false,
+    "pinned": false
+  }
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500), BAD_INPUT (400), PLUGIN_ADMIN_REQUIRED (403), PLUGIN_NOT_FOUND (404)
+
+Example:
+curl -s -X PATCH "https://canvas.example.com/api/v1/plugins/acme.okr" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"enabled": false}'
+
+## Uninstall a plugin
+
+DELETE /api/v1/plugins/{pluginId} (operationId removePlugin)
+
+Removes the plugin for the organisation. Canvases keep what it made (saved fallbacks). Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Parameters:
+- pluginId (path, string, required): The plugin id (`publisher.name`)
+
+Response 200 (application/json), example:
+{
+  "removed": "acme.okr"
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500), PLUGIN_ADMIN_REQUIRED (403), PLUGIN_NOT_FOUND (404)
+
+Example:
+curl -s -X DELETE "https://canvas.example.com/api/v1/plugins/acme.okr" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY"
+
+## Approve an update
+
+POST /api/v1/plugins/{pluginId}/update (operationId updatePlugin)
+
+Updates an installed plugin to `version`, typically one that waits for approval because it adds a permission or is a new major version. `accept` must list every permission of the new version. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Parameters:
+- pluginId (path, string, required): The plugin id (`publisher.name`)
+
+Request body (application/json), example:
+{
+  "version": "1.1.0",
+  "accept": [
+    "network:https://uploads.acme.example"
+  ]
+}
+
+Response 200 (application/json), example:
+{
+  "installed": {
+    "id": "acme.okr",
+    "version": "1.1.0",
+    "registry": "marketplace",
+    "previous": "1.0.1"
+  },
+  "kinds": [
+    "block"
+  ]
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500), BAD_INPUT (400), PLUGIN_ADMIN_REQUIRED (403), PLUGIN_NOT_FOUND (404), PLUGIN_CONSENT_REQUIRED (409), PLUGIN_SERVER_OFF (403), PLUGIN_CEILING (403), PLUGIN_REGISTRY_UNAVAILABLE (503/422), INDEX_EXPIRED (503), PLUGIN_TAMPERED (422), PLUGIN_INVALID (422), PLUGIN_UNSIGNED (422/403), PLUGIN_UNKNOWN_KEY (422), PLUGIN_BAD_SIGNATURE (422), PLUGIN_REVOKED (422/403), PLUGIN_NOT_IN_INDEX (422), PLUGIN_INCOMPATIBLE (422/403)
+
+Example:
+curl -s -X POST "https://canvas.example.com/api/v1/plugins/acme.okr/update" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "version": "1.1.0",
+    "accept": [
+      "network:https://uploads.acme.example"
+    ]
+  }'
+
+## Roll back to the previous version
+
+POST /api/v1/plugins/{pluginId}/rollback (operationId rollbackPlugin)
+
+Returns to the version before the last update (kept on the server) and pins it, so it does not update again on its own. A revoked version cannot be rolled back to. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.
+
+Parameters:
+- pluginId (path, string, required): The plugin id (`publisher.name`)
+
+Response 200 (application/json), example:
+{
+  "installed": {
+    "id": "acme.okr",
+    "version": "1.0.1",
+    "previous": "1.1.0",
+    "pinned": true
+  }
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), HOST_KEY_REQUIRED (403), PLUGINS_OFF (404), INTERNAL (500), PLUGIN_ADMIN_REQUIRED (403), PLUGIN_NOT_FOUND (404), PLUGIN_NO_ROLLBACK (409), PLUGIN_TAMPERED (422), PLUGIN_INVALID (422), PLUGIN_UNSIGNED (422/403), PLUGIN_UNKNOWN_KEY (422), PLUGIN_BAD_SIGNATURE (422), PLUGIN_REVOKED (422/403), PLUGIN_NOT_IN_INDEX (422), PLUGIN_INCOMPATIBLE (422/403)
+
+Example:
+curl -s -X POST "https://canvas.example.com/api/v1/plugins/acme.okr/rollback" \
   -H "X-OpenCanvas-Host: acme" \
   -H "X-OpenCanvas-Key: $OC_API_KEY"
 

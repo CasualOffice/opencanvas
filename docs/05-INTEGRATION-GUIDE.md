@@ -62,6 +62,61 @@ network           = ["https://okr.acme.example"]     # a subset of the manifest'
 members           = "none"                 # "read" (the manifest's ask) or "none"
 ```
 
+### 2g. Plugins (PLUG-01..06, ADR-083, docs/38 §4)
+
+Plugins are signed `.ocplugin` packages from registries the **operator** connects; the **host
+admin** installs them for the organisation; **people** browse, use and request them. A v0.2 block
+package is a plugin with one `blocks` entry (`oc-plugin pack-block`), and `OC_BLOCKS_DIR` keeps
+working unsigned for the operator's own blocks.
+
+- **Operator:** `OC_PLUGINS_CONFIG` names a TOML file. Without it there is no plugin store.
+
+  ```toml
+  [plugins]
+  server_code = false        # plugins with server parts (WebAssembly, ADR-084); off by default
+  uploads = true             # admins may upload signed packages (air-gapped servers)
+  refresh_minutes = 30       # index check (1-60); revocations arrive within the hour
+  [plugins.ceilings]
+  members = true             # false: no plugin may see the people on a canvas
+  connections = true         # false: no plugin may keep sign-ins to other services
+  [plugins.registries.marketplace]           # always both signatures
+  url = "https://marketplace.opencanvas.example/index.json"
+  root_keys = ["ed25519:…"]
+  [plugins.registries.acme]                  # a private registry or mirror
+  url = "file:///srv/opencanvas/acme/index.json"   # https:// or a signed offline bundle
+  root_keys = ["ed25519:…"]
+  single_key = true          # trust one signature by the registry's key
+  allow_unsigned = false     # only here may unsigned packages be allowed; never the marketplace
+  ```
+
+  The store needs a database (not Redis-only storage). Each node checks every registry's signed
+  index every `refresh_minutes` and reloads the installs every 30 s. An index older than the
+  accepted one (rollback), past its `expires` (freeze) or not signed along the registry's root
+  is refused, and the reason shows on `/healthz` as `plugins.indexes[].error`; the last good index
+  stays in force. Installed packages are checked again at every start (every file against the
+  manifest, both signatures, revocations, `engines`); one that fails is off and listed in
+  `plugins.refused[{host, plugin, code, reason}]`.
+- **Host:** `[host.flags] plugins = true`. The admin is whoever the launch token marks with
+  `perms.plugins: "admin"`, or the host itself through `/api/v1/plugins` with its key (OpenAPI tag
+  `plugins`: overview, catalog, details, install, upload, refresh, policy, requests, update,
+  roll back, on/off, pin, uninstall). The editor's marketplace calls the same operations under
+  `/v1/plugins?ticket=`.
+- **Consent:** an install or update names the permissions the admin accepted (`accept`, flat
+  names such as `canvas.write` or `network:https://api.example.com`) and is refused with 409
+  `PLUGIN_CONSENT_REQUIRED` and the full list unless they cover everything the package asks for.
+- **Policy** (per host, `PUT /api/v1/plugins/policy`): `install` (`admins`, `request` (default),
+  `anyone-allowed-list` with `allowed`), `sourcesOff`, `server`, `network` (allowed origins; a
+  plugin asking for another one needs an admin, who approves it for that plugin only), `ceilings`
+  (`members`, `connections`: `never`, `ask`, `allow`) and `autoUpdate`. Patch and minor updates
+  with the same permissions install on the next index check; a new major or any new permission
+  waits for an admin (`installed[].update.added`). Roll back returns to the previous version and
+  pins it.
+- **Sessions:** plugin blocks are listed in `blocks[]` like `OC_BLOCKS_DIR` packages (with
+  `plugin`), served from `OC_BLOCKS_ORIGIN`; `plugins: {enabled, admin}` says whether the
+  marketplace shows and whether this person manages it.
+- **Revocation:** a revoked version, plugin, publisher or key in the signed index switches the
+  plugin off on every node at the next check; canvases keep working with saved fallbacks.
+
 ### 2a. SDK block packages (BSDK-01, docs/27 §3, ADR-040, ADR-058)
 
 Third-party blocks are **installed by the server operator** and **enabled per host**. There is no
@@ -511,7 +566,8 @@ exchanged for a session ticket on open).
     "mention": true,
     "live": true,                   // may make live blocks and embed them (default false, §2c)
     "offline": true,                // may keep THIS canvas on the device (default false, §2d)
-    "automate": true                // may create and switch on automation rules (default false, §2e)
+    "automate": true,               // may create and switch on automation rules (default false, §2e)
+    "plugins": "admin"              // plugin admin of the organisation (§2g); absent: a person
   },
   "offlineReason": "shared-device", // optional (§2d): shown when perms.offline is false
   "live": [                         // optional (§2c): live files to show read-only when you

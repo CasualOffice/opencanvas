@@ -60,6 +60,10 @@
     {
       "name": "links",
       "description": "Links between canvases and backlinks (ADR-081); the index holds ids only and every answer goes through the host's ACL"
+    },
+    {
+      "name": "plugins",
+      "description": "Plugins for an organisation (ADR-083): browse the operator's registries, install with consent, updates, roll back, policy and requests; off unless the operator sets OC_PLUGINS_CONFIG and the host [host.flags] plugins"
     }
   ],
   "x-opencanvas-error-codes": [
@@ -570,6 +574,154 @@
       ],
       "detail": "this operation needs the host key",
       "description": "Index maintenance (`DELETE /api/v1/links/files/{fileId}`, `POST /api/v1/links/index`) is for your application, with the host key; a person's token is refused."
+    },
+    {
+      "code": "PLUGINS_OFF",
+      "status": [
+        404
+      ],
+      "detail": "plugins are not enabled on this server (OC_PLUGINS_CONFIG) or for this host ([host.flags] plugins)",
+      "description": "The operator has no `[plugins]` configuration, or the host has not set `[host.flags] plugins = true`."
+    },
+    {
+      "code": "PLUGIN_ADMIN_REQUIRED",
+      "status": [
+        403
+      ],
+      "detail": "only the organisation's plugin admins can do this (perms.plugins: \"admin\")",
+      "description": "Installing, updating, removing, the policy and answering requests are for plugin admins: the host key, or a launch token with `perms.plugins: \"admin\"`. People may request (unless the policy is \"Only admins\"), or install plugins on the allowed list in \"anyone\" mode."
+    },
+    {
+      "code": "PLUGIN_NOT_FOUND",
+      "status": [
+        404
+      ],
+      "detail": "acme.okr is not available here",
+      "description": "No such registry, plugin, version, install or request for this host."
+    },
+    {
+      "code": "PLUGIN_CONSENT_REQUIRED",
+      "status": [
+        409
+      ],
+      "detail": "OKR goals asks for permissions that were not accepted: network:https://okr.acme.example",
+      "description": "`accept` must list every permission the package asks for (flat names such as `canvas.write`, `network:https://…`). The answer's `permissions` is the full list to show and accept."
+    },
+    {
+      "code": "PLUGIN_SOURCE_OFF",
+      "status": [
+        403
+      ],
+      "detail": "uploads are off on this server ([plugins] uploads)",
+      "description": "The registry (or uploads) is switched off by the host's policy or the operator."
+    },
+    {
+      "code": "PLUGIN_SERVER_OFF",
+      "status": [
+        403
+      ],
+      "detail": "Plugins that run on the server are off on this server ([plugins] server_code).",
+      "description": "The plugin has server parts, and the operator (`[plugins] server_code`) or the host's policy does not allow them. `who` says which."
+    },
+    {
+      "code": "PLUGIN_CEILING",
+      "status": [
+        403
+      ],
+      "detail": "OKR goals asks to see the people on a canvas, which your policy never allows.",
+      "description": "The plugin asks for a permission above the operator's or the host's ceiling. `who` says which."
+    },
+    {
+      "code": "PLUGIN_REGISTRY_UNAVAILABLE",
+      "status": [
+        503,
+        422
+      ],
+      "detail": "no current signed index from OpenCanvas Marketplace",
+      "description": "The registry's signed index has not been fetched yet, or the package could not be downloaded."
+    },
+    {
+      "code": "PLUGIN_NO_ROLLBACK",
+      "status": [
+        409
+      ],
+      "detail": "there is no earlier version to roll back to",
+      "description": "Roll back needs the version before the last update, still on this server."
+    },
+    {
+      "code": "PLUGIN_TAMPERED",
+      "status": [
+        422
+      ],
+      "detail": "blocks/okr/block.js does not match its hash in plugin.json (changed after signing)",
+      "description": "A file differs from the hash in the manifest, a file is not named in it or is missing, or the package differs from the version in the index."
+    },
+    {
+      "code": "PLUGIN_INVALID",
+      "status": [
+        422
+      ],
+      "detail": "the package is not a zip file",
+      "description": "The package is not a well-formed `.ocplugin`: zip, manifest, paths, sizes, icon or screenshots."
+    },
+    {
+      "code": "PLUGIN_UNSIGNED",
+      "status": [
+        422,
+        403
+      ],
+      "detail": "the package has no marketplace countersignature (it was not reviewed)",
+      "description": "A required signature is missing. Unsigned packages come only from a private registry the operator names with `allow_unsigned`."
+    },
+    {
+      "code": "PLUGIN_UNKNOWN_KEY",
+      "status": [
+        422
+      ],
+      "detail": "the publisher signature is by key 3f2a91c20be45d10, which this registry does not know",
+      "description": "Signed by a key that is not registered for the publisher (or is not the marketplace's)."
+    },
+    {
+      "code": "PLUGIN_BAD_SIGNATURE",
+      "status": [
+        422
+      ],
+      "detail": "the publisher signature does not match the package",
+      "description": "A signature does not verify."
+    },
+    {
+      "code": "PLUGIN_REVOKED",
+      "status": [
+        422,
+        403
+      ],
+      "detail": "the OpenCanvas Marketplace revoked it: Sent canvas content to an undeclared origin.",
+      "description": "The version, the plugin or its publisher is revoked in the signed index; it cannot be installed, pinned or rolled back to."
+    },
+    {
+      "code": "PLUGIN_NOT_IN_INDEX",
+      "status": [
+        422
+      ],
+      "detail": "acme.okr@1.0.0 is not in the OpenCanvas Marketplace (index v12)",
+      "description": "The package is signed but not listed in the registry's current index (for uploads: in no configured registry)."
+    },
+    {
+      "code": "PLUGIN_INCOMPATIBLE",
+      "status": [
+        422,
+        403
+      ],
+      "detail": "OKR goals 2.0.0 needs OpenCanvas >=0.6; this server runs 0.5.0",
+      "description": "`engines.opencanvas` does not include this server's version."
+    },
+    {
+      "code": "INDEX_EXPIRED",
+      "status": [
+        503
+      ],
+      "detail": "the index from OpenCanvas Marketplace has expired; nothing installs until it is refreshed",
+      "description": "The registry's signed index is past its `expires` (it is refreshed at least weekly); installed plugins keep running."
     }
   ],
   "paths": {
@@ -7781,6 +7933,1479 @@
           "INTERNAL"
         ]
       }
+    },
+    "/api/v1/plugins": {
+      "get": {
+        "operationId": "getPlugins",
+        "summary": "The organisation's plugins",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "The operator's limits (registries, server code, uploads), the host's policy, every installed plugin with its version, state and any update that waits for approval (with the permissions it adds), and each registry's index (version, expiry, last error). Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginOverview"
+                },
+                "example": {
+                  "admin": true,
+                  "operator": {
+                    "serverCode": false,
+                    "uploads": true
+                  },
+                  "policy": {
+                    "install": "request",
+                    "allowed": [],
+                    "sourcesOff": [],
+                    "server": true,
+                    "network": [
+                      "https://api.github.com"
+                    ],
+                    "ceilings": {
+                      "members": "ask",
+                      "connections": "ask"
+                    },
+                    "autoUpdate": true
+                  },
+                  "installed": [
+                    {
+                      "id": "acme.okr",
+                      "registry": "marketplace",
+                      "version": "1.0.1",
+                      "previous": "1.0.0",
+                      "enabled": true,
+                      "pinned": false,
+                      "state": "active",
+                      "reason": "",
+                      "approved": [],
+                      "update": null
+                    }
+                  ],
+                  "indexes": [
+                    {
+                      "registry": "marketplace",
+                      "version": 2184,
+                      "expires": 1796497650,
+                      "fresh": true,
+                      "error": null
+                    }
+                  ],
+                  "checkedAt": 1795892850,
+                  "openRequests": 1
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL"
+        ]
+      }
+    },
+    "/api/v1/plugins/catalog": {
+      "get": {
+        "operationId": "listPluginCatalog",
+        "summary": "Browse the registries",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "The newest compatible version of every plugin in every registry the operator connected, with its standing for this host (`ok`, `approval` with the permissions an admin must accept, or `blocked` with the reason and who can change it). Blocked plugins stay listed. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Search in id, title and summary",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "example": "okr"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginCatalog"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "acme.okr",
+                      "version": "1.0.0",
+                      "title": "OKR goals",
+                      "summary": "Objectives and key results.",
+                      "registry": "marketplace",
+                      "registryTitle": "OpenCanvas Marketplace",
+                      "verified": true,
+                      "kinds": [
+                        "block"
+                      ],
+                      "permissions": {
+                        "canvas": "none",
+                        "view.rows": false,
+                        "members": false,
+                        "network": [],
+                        "server": false,
+                        "connections": [],
+                        "files.input": false
+                      },
+                      "standing": {
+                        "state": "ok",
+                        "needs": []
+                      },
+                      "action": "install"
+                    }
+                  ],
+                  "admin": true,
+                  "install": "request"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL"
+        ]
+      }
+    },
+    "/api/v1/plugins/catalog/{registry}/{pluginId}": {
+      "get": {
+        "operationId": "getPluginDetails",
+        "summary": "A plugin's details",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "Every version (with revocations), the publisher and its key ids, the index it is in (version, expiry, required signatures) and, once installed here, the signature verdict and the files in the package. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "parameters": [
+          {
+            "name": "registry",
+            "in": "path",
+            "required": true,
+            "description": "The registry name from the operator's configuration",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "example": "marketplace"
+          },
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "description": "The plugin id (`publisher.name`)",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "example": "acme.okr"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginItem"
+                },
+                "example": {
+                  "id": "acme.okr",
+                  "version": "1.0.0",
+                  "title": "OKR goals",
+                  "summary": "Objectives and key results.",
+                  "registry": "marketplace",
+                  "registryTitle": "OpenCanvas Marketplace",
+                  "verified": true,
+                  "kinds": [
+                    "block"
+                  ],
+                  "permissions": {
+                    "canvas": "none",
+                    "view.rows": false,
+                    "members": false,
+                    "network": [],
+                    "server": false,
+                    "connections": [],
+                    "files.input": false
+                  },
+                  "standing": {
+                    "state": "ok",
+                    "needs": []
+                  },
+                  "action": "install"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL",
+          "PLUGIN_NOT_FOUND"
+        ]
+      }
+    },
+    "/api/v1/plugins/install": {
+      "post": {
+        "operationId": "installPlugin",
+        "summary": "Install a plugin for the organisation",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "Downloads (or takes an uploaded copy of) the version, checks every file against its manifest, both signatures against the registry's signed index, `engines` against this server and the policy, then installs it for everyone in the organisation. `accept` must list every permission the package asks for, or the answer is 409 with the list. `requestId` closes that request as approved. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "registry": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "accept": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "requestId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "registry",
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "registry": "marketplace",
+                "id": "acme.okr",
+                "accept": [
+                  "network:https://okr.acme.example"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginResult"
+                },
+                "example": {
+                  "installed": {
+                    "id": "acme.okr",
+                    "version": "1.0.0",
+                    "registry": "marketplace",
+                    "previous": ""
+                  },
+                  "kinds": [
+                    "block"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL",
+          "BAD_INPUT",
+          "PLUGIN_ADMIN_REQUIRED",
+          "PLUGIN_NOT_FOUND",
+          "PLUGIN_CONSENT_REQUIRED",
+          "PLUGIN_SOURCE_OFF",
+          "PLUGIN_SERVER_OFF",
+          "PLUGIN_CEILING",
+          "PLUGIN_REGISTRY_UNAVAILABLE",
+          "INDEX_EXPIRED",
+          "PLUGIN_TAMPERED",
+          "PLUGIN_INVALID",
+          "PLUGIN_UNSIGNED",
+          "PLUGIN_UNKNOWN_KEY",
+          "PLUGIN_BAD_SIGNATURE",
+          "PLUGIN_REVOKED",
+          "PLUGIN_NOT_IN_INDEX",
+          "PLUGIN_INCOMPATIBLE"
+        ]
+      }
+    },
+    "/api/v1/plugins/upload": {
+      "post": {
+        "operationId": "uploadPlugin",
+        "summary": "Upload a signed package",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "For servers without access to the registry: an admin uploads an `.ocplugin`. It must be listed, with the same hash, in the index of a registry the operator configured (an offline bundle is a `file://` registry), and pass the same checks as a download. It is kept for an install. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              },
+              "example": "<.ocplugin bytes>"
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginResult"
+                },
+                "example": {
+                  "registry": "marketplace",
+                  "id": "acme.okr",
+                  "version": "1.0.0",
+                  "permissions": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL",
+          "PLUGIN_ADMIN_REQUIRED",
+          "PLUGIN_SOURCE_OFF",
+          "PLUGIN_TAMPERED",
+          "PLUGIN_INVALID",
+          "PLUGIN_UNSIGNED",
+          "PLUGIN_UNKNOWN_KEY",
+          "PLUGIN_BAD_SIGNATURE",
+          "PLUGIN_REVOKED",
+          "PLUGIN_NOT_IN_INDEX",
+          "PLUGIN_INCOMPATIBLE"
+        ]
+      }
+    },
+    "/api/v1/plugins/refresh": {
+      "post": {
+        "operationId": "refreshPlugins",
+        "summary": "Check the registries now",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "Fetches every registry's signed index now (as the hourly check does), applies updates that need no approval, switches revoked plugins off, and answers the overview. An index older than the accepted one, or past its expiry, is refused; the reason is in `indexes[].error`. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginOverview"
+                },
+                "example": {
+                  "admin": true,
+                  "operator": {
+                    "serverCode": false,
+                    "uploads": true
+                  },
+                  "policy": {
+                    "install": "request",
+                    "allowed": [],
+                    "sourcesOff": [],
+                    "server": true,
+                    "network": [
+                      "https://api.github.com"
+                    ],
+                    "ceilings": {
+                      "members": "ask",
+                      "connections": "ask"
+                    },
+                    "autoUpdate": true
+                  },
+                  "installed": [
+                    {
+                      "id": "acme.okr",
+                      "registry": "marketplace",
+                      "version": "1.0.1",
+                      "previous": "1.0.0",
+                      "enabled": true,
+                      "pinned": false,
+                      "state": "active",
+                      "reason": "",
+                      "approved": [],
+                      "update": null
+                    }
+                  ],
+                  "indexes": [
+                    {
+                      "registry": "marketplace",
+                      "version": 2184,
+                      "expires": 1796497650,
+                      "fresh": true,
+                      "error": null
+                    }
+                  ],
+                  "checkedAt": 1795892850,
+                  "openRequests": 1
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL",
+          "PLUGIN_ADMIN_REQUIRED"
+        ]
+      }
+    },
+    "/api/v1/plugins/policy": {
+      "get": {
+        "operationId": "getPluginPolicy",
+        "summary": "The organisation's plugin policy",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "Who can install, sources switched off, server plugins, allowed network origins, permission ceilings and automatic updates. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "policy": {
+                      "$ref": "#/components/schemas/PluginPolicy"
+                    }
+                  },
+                  "required": [
+                    "policy"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "policy": {
+                    "install": "request",
+                    "allowed": [],
+                    "sourcesOff": [],
+                    "server": true,
+                    "network": [
+                      "https://api.github.com"
+                    ],
+                    "ceilings": {
+                      "members": "ask",
+                      "connections": "ask"
+                    },
+                    "autoUpdate": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL"
+        ]
+      },
+      "put": {
+        "operationId": "putPluginPolicy",
+        "summary": "Set the plugin policy",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "Replaces the host's policy, within the operator's limits (signatures and server code are the operator's). Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginPolicy"
+              },
+              "example": {
+                "install": "request",
+                "allowed": [],
+                "sourcesOff": [],
+                "server": true,
+                "network": [
+                  "https://api.github.com"
+                ],
+                "ceilings": {
+                  "members": "ask",
+                  "connections": "ask"
+                },
+                "autoUpdate": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "policy": {
+                      "$ref": "#/components/schemas/PluginPolicy"
+                    }
+                  },
+                  "required": [
+                    "policy"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "policy": {
+                    "install": "request",
+                    "allowed": [],
+                    "sourcesOff": [],
+                    "server": true,
+                    "network": [
+                      "https://api.github.com"
+                    ],
+                    "ceilings": {
+                      "members": "ask",
+                      "connections": "ask"
+                    },
+                    "autoUpdate": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL",
+          "BAD_INPUT",
+          "PLUGIN_ADMIN_REQUIRED"
+        ]
+      }
+    },
+    "/api/v1/plugins/requests": {
+      "get": {
+        "operationId": "listPluginRequests",
+        "summary": "Requests for plugins",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "Requests from people, newest first (kept 90 days). Admins see all; a person sees their own. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PluginRequest"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "01JD7Q3S6Z5N9K2V4X8B1C0M7R",
+                      "registry": "marketplace",
+                      "pluginId": "acme.okr",
+                      "user": {
+                        "id": "u_2",
+                        "name": "Lea Fischer"
+                      },
+                      "reason": "Quarterly goals",
+                      "state": "open",
+                      "answer": "",
+                      "createdAt": 1795892850,
+                      "closedAt": 0
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL"
+        ]
+      },
+      "post": {
+        "operationId": "requestPlugin",
+        "summary": "Request a plugin",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "A person asks the organisation's admins for a plugin, with an optional reason (at most 500 characters). Asking again answers the open request. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "registry": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "registry",
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "registry": "marketplace",
+                "id": "acme.okr",
+                "reason": "Quarterly goals"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "request": {
+                      "$ref": "#/components/schemas/PluginRequest"
+                    }
+                  },
+                  "required": [
+                    "request"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "request": {
+                    "id": "01JD7Q3S6Z5N9K2V4X8B1C0M7R",
+                    "registry": "marketplace",
+                    "pluginId": "acme.okr",
+                    "user": {
+                      "id": "u_2",
+                      "name": "Lea Fischer"
+                    },
+                    "reason": "Quarterly goals",
+                    "state": "open",
+                    "answer": "",
+                    "createdAt": 1795892850,
+                    "closedAt": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL",
+          "BAD_INPUT",
+          "PLUGIN_ADMIN_REQUIRED",
+          "PLUGIN_NOT_FOUND",
+          "RATE_LIMITED",
+          "PLUGIN_UNSIGNED",
+          "PLUGIN_SERVER_OFF",
+          "PLUGIN_CEILING",
+          "PLUGIN_INCOMPATIBLE",
+          "PLUGIN_REVOKED"
+        ]
+      }
+    },
+    "/api/v1/plugins/requests/{requestId}/decline": {
+      "post": {
+        "operationId": "declinePluginRequest",
+        "summary": "Decline a request",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "Declines with an optional reason the person sees. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "description": "The request id",
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "example": "01JD7Q3S6Z5N9K2V4X8B1C0M7R"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "additionalProperties": false
+              },
+              "example": {
+                "reason": "We use the built-in board for this."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "request": {
+                      "$ref": "#/components/schemas/PluginRequest"
+                    }
+                  },
+                  "required": [
+                    "request"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "request": {
+                    "id": "01JD7Q3S6Z5N9K2V4X8B1C0M7R",
+                    "registry": "marketplace",
+                    "pluginId": "acme.okr",
+                    "user": {
+                      "id": "u_2",
+                      "name": "Lea Fischer"
+                    },
+                    "reason": "Quarterly goals",
+                    "state": "declined",
+                    "answer": "",
+                    "createdAt": 1795892850,
+                    "closedAt": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL",
+          "PLUGIN_ADMIN_REQUIRED",
+          "PLUGIN_NOT_FOUND",
+          "BAD_INPUT"
+        ]
+      }
+    },
+    "/api/v1/plugins/requests/{requestId}/close": {
+      "post": {
+        "operationId": "closePluginRequest",
+        "summary": "Close a request",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "Closes a request (for example when the plugin is already installed). Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "description": "The request id",
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "example": "01JD7Q3S6Z5N9K2V4X8B1C0M7R"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "request": {
+                      "$ref": "#/components/schemas/PluginRequest"
+                    }
+                  },
+                  "required": [
+                    "request"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "request": {
+                    "id": "01JD7Q3S6Z5N9K2V4X8B1C0M7R",
+                    "registry": "marketplace",
+                    "pluginId": "acme.okr",
+                    "user": {
+                      "id": "u_2",
+                      "name": "Lea Fischer"
+                    },
+                    "reason": "Quarterly goals",
+                    "state": "closed",
+                    "answer": "",
+                    "createdAt": 1795892850,
+                    "closedAt": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL",
+          "PLUGIN_ADMIN_REQUIRED",
+          "PLUGIN_NOT_FOUND"
+        ]
+      }
+    },
+    "/api/v1/plugins/{pluginId}": {
+      "patch": {
+        "operationId": "patchPlugin",
+        "summary": "Switch a plugin on or off, pin or unpin",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "Off keeps the plugin installed but unused: canvases show their saved copies, as for a missing block package. A pinned version never updates on its own. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "description": "The plugin id (`publisher.name`)",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "example": "acme.okr"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "pinned": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "example": {
+                "enabled": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginResult"
+                },
+                "example": {
+                  "installed": {
+                    "id": "acme.okr",
+                    "version": "1.0.1",
+                    "enabled": false,
+                    "pinned": false
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL",
+          "BAD_INPUT",
+          "PLUGIN_ADMIN_REQUIRED",
+          "PLUGIN_NOT_FOUND"
+        ]
+      },
+      "delete": {
+        "operationId": "removePlugin",
+        "summary": "Uninstall a plugin",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "Removes the plugin for the organisation. Canvases keep what it made (saved fallbacks). Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "description": "The plugin id (`publisher.name`)",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "example": "acme.okr"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginResult"
+                },
+                "example": {
+                  "removed": "acme.okr"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL",
+          "PLUGIN_ADMIN_REQUIRED",
+          "PLUGIN_NOT_FOUND"
+        ]
+      }
+    },
+    "/api/v1/plugins/{pluginId}/update": {
+      "post": {
+        "operationId": "updatePlugin",
+        "summary": "Approve an update",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "Updates an installed plugin to `version`, typically one that waits for approval because it adds a permission or is a new major version. `accept` must list every permission of the new version. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "description": "The plugin id (`publisher.name`)",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "example": "acme.okr"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string"
+                  },
+                  "accept": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "version": "1.1.0",
+                "accept": [
+                  "network:https://uploads.acme.example"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginResult"
+                },
+                "example": {
+                  "installed": {
+                    "id": "acme.okr",
+                    "version": "1.1.0",
+                    "registry": "marketplace",
+                    "previous": "1.0.1"
+                  },
+                  "kinds": [
+                    "block"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL",
+          "BAD_INPUT",
+          "PLUGIN_ADMIN_REQUIRED",
+          "PLUGIN_NOT_FOUND",
+          "PLUGIN_CONSENT_REQUIRED",
+          "PLUGIN_SERVER_OFF",
+          "PLUGIN_CEILING",
+          "PLUGIN_REGISTRY_UNAVAILABLE",
+          "INDEX_EXPIRED",
+          "PLUGIN_TAMPERED",
+          "PLUGIN_INVALID",
+          "PLUGIN_UNSIGNED",
+          "PLUGIN_UNKNOWN_KEY",
+          "PLUGIN_BAD_SIGNATURE",
+          "PLUGIN_REVOKED",
+          "PLUGIN_NOT_IN_INDEX",
+          "PLUGIN_INCOMPATIBLE"
+        ]
+      }
+    },
+    "/api/v1/plugins/{pluginId}/rollback": {
+      "post": {
+        "operationId": "rollbackPlugin",
+        "summary": "Roll back to the previous version",
+        "tags": [
+          "plugins"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          }
+        ],
+        "description": "Returns to the version before the last update (kept on the server) and pins it, so it does not update again on its own. A revoked version cannot be rolled back to. Host key only; the editor's marketplace calls the same operation under `/v1/plugins` with its session.",
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "description": "The plugin id (`publisher.name`)",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "example": "acme.okr"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginResult"
+                },
+                "example": {
+                  "installed": {
+                    "id": "acme.okr",
+                    "version": "1.0.1",
+                    "previous": "1.1.0",
+                    "pinned": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        },
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "HOST_KEY_REQUIRED",
+          "PLUGINS_OFF",
+          "INTERNAL",
+          "PLUGIN_ADMIN_REQUIRED",
+          "PLUGIN_NOT_FOUND",
+          "PLUGIN_NO_ROLLBACK",
+          "PLUGIN_TAMPERED",
+          "PLUGIN_INVALID",
+          "PLUGIN_UNSIGNED",
+          "PLUGIN_UNKNOWN_KEY",
+          "PLUGIN_BAD_SIGNATURE",
+          "PLUGIN_REVOKED",
+          "PLUGIN_NOT_IN_INDEX",
+          "PLUGIN_INCOMPATIBLE"
+        ]
+      }
     }
   },
   "components": {
@@ -8797,6 +10422,346 @@
           "truncated"
         ],
         "additionalProperties": false
+      },
+      "PluginPermissions": {
+        "type": "object",
+        "description": "What a plugin may do (docs/38 §4.4); also `view.rows` and `files.input` (booleans)",
+        "properties": {
+          "canvas": {
+            "type": "string",
+            "enum": [
+              "none",
+              "read",
+              "write"
+            ]
+          },
+          "members": {
+            "type": "boolean"
+          },
+          "network": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "server": {
+            "type": "boolean"
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": true
+      },
+      "PluginStanding": {
+        "type": "object",
+        "description": "Whether the plugin may be installed here; `blocked` says why and who can change it",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "approval",
+              "blocked"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "needs"
+        ],
+        "additionalProperties": false
+      },
+      "PluginItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "registry": {
+            "type": "string"
+          },
+          "registryTitle": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/PluginPermissions"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/PluginStanding"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "install",
+              "request",
+              "requested",
+              "ask-admin",
+              "installed",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "title",
+          "registry",
+          "standing",
+          "action"
+        ],
+        "additionalProperties": true
+      },
+      "PluginCatalog": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginItem"
+            }
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "install": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "admin"
+        ],
+        "additionalProperties": false
+      },
+      "PluginPolicy": {
+        "type": "object",
+        "description": "A host's plugin policy (docs/38 §4.4)",
+        "properties": {
+          "install": {
+            "type": "string",
+            "enum": [
+              "admins",
+              "request",
+              "anyone-allowed-list"
+            ]
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourcesOff": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "server": {
+            "type": "boolean"
+          },
+          "network": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ceilings": {
+            "type": "object",
+            "properties": {
+              "members": {
+                "type": "string",
+                "enum": [
+                  "never",
+                  "ask",
+                  "allow"
+                ]
+              },
+              "connections": {
+                "type": "string",
+                "enum": [
+                  "never",
+                  "ask",
+                  "allow"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "autoUpdate": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PluginInstalled": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "registry": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "revoked",
+              "refused"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "approved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "update": {}
+        },
+        "required": [
+          "id",
+          "version",
+          "state"
+        ],
+        "additionalProperties": true
+      },
+      "PluginOverview": {
+        "type": "object",
+        "properties": {
+          "admin": {
+            "type": "boolean"
+          },
+          "operator": {
+            "type": "object"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PluginPolicy"
+          },
+          "installed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginInstalled"
+            }
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "checkedAt": {
+            "type": "integer"
+          },
+          "openRequests": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "admin",
+          "policy",
+          "installed",
+          "indexes"
+        ],
+        "additionalProperties": true
+      },
+      "PluginRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "registry": {
+            "type": "string"
+          },
+          "pluginId": {
+            "type": "string"
+          },
+          "user": {
+            "type": "object"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "approved",
+              "declined",
+              "closed"
+            ]
+          },
+          "answer": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "pluginId",
+          "state"
+        ],
+        "additionalProperties": true
+      },
+      "PluginResult": {
+        "type": "object",
+        "description": "What changed",
+        "additionalProperties": true
       }
     },
     "responses": {

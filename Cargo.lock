@@ -2019,6 +2019,7 @@ dependencies = [
  "libmimalloc-sys",
  "mimalloc",
  "oc-model",
+ "oc-plugin",
  "p256",
  "redis",
  "reqwest",

@@ -576,6 +576,7 @@ pub fn entry_for(pkg: &Package, package_path: &str, updated: i64) -> Value {
     e["size"] = json!(pkg.size);
     e["updated"] = json!(updated);
     e["server"] = json!(pkg.manifest.permissions.server);
+    e["signed"] = json!(pkg.publisher_sig.is_some() || pkg.marketplace_sig.is_some());
     e
 }
 

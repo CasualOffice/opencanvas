@@ -19,6 +19,10 @@ pub async fn healthz(State(state): State<SharedState>) -> impl IntoResponse {
         body["blocks"] =
             json!({"installed": state.blocks.registry.len(), "refused": state.blocks.refused});
     }
+    // PLUG-A1: refused and revoked plugin installs and each registry's index, with reasons.
+    if let Some(p) = state.plugins.health() {
+        body["plugins"] = p;
+    }
     Json(body)
 }
 

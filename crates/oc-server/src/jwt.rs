@@ -144,6 +144,7 @@ impl LaunchClaims {
             offline: false,
             offline_reason: None,
             automate: false,
+            plugins: None,
         });
         if self.role == Role::View {
             perms.comment = false;
