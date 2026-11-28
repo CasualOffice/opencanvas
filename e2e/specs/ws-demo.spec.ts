@@ -276,3 +276,83 @@ test("WSUX-02: a long press on the phone opens the menu", async ({ browser }) =>
   await expect(page.getByRole("menu", { name: "Launch budget" })).toBeVisible();
   await ctx.close();
 });
+
+// Batch 2 (docs/43): P0 and P1 defects.
+const axe = (page: Page) => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze().then((r) => r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`));
+
+test("WSUX-03: ⌘K results are visible, not just counted", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox", { name: "Search files" }).fill("launch");
+  const first = page.getByRole("listbox", { name: "Results" }).getByRole("option").first();
+  await expect(first).toBeVisible();
+  expect((await first.boundingBox())!.height).toBeGreaterThan(30);
+  const list = (await page.getByRole("listbox", { name: "Results" }).boundingBox())!;
+  expect(list.height).toBeGreaterThan(60);
+});
+
+test("WSUX-04, WSUX-05: on the phone a file's header shows its name and folder, presence as a count, and a named Share", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/workspace-demo/#/c/c_sprint`);
+  const head = page.locator(".file-page .cv-t");
+  const name = head.locator(".cname");
+  await expect(name).toHaveText("Sprint 42 planning");
+  await expect(name).toBeInViewport({ ratio: 0.6 });
+  await expect(head.locator(".ph-par")).toHaveText("Planning");
+  await expect(head.getByRole("button", { name: "Share" })).toBeVisible();
+  await expect(head.locator(".pres-n")).toBeVisible({ timeout: 20_000 });
+  await expect(head.locator(".stack")).toBeHidden();
+  await ctx.close();
+});
+
+test("WSUX-06: the share dialog does not offer you a role menu on yourself", async ({ page }) => {
+  await page.goto(`${BASE}/workspace-demo/#/c/c_sprint`);
+  await page.locator(".file-page").getByRole("button", { name: "Share" }).click();
+  const dialog = page.getByRole("dialog", { name: /Share/ });
+  await expect(dialog.getByText("Priya Shah (you)")).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Role for Priya Shah" })).toHaveCount(0);
+  await expect(dialog.locator(".shr").first()).toContainText("Full access");
+});
+
+test("WSUX-08: Members passes axe in the dark theme", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(`${BASE}/workspace-demo/#/admin/members`);
+  await expect(page.getByRole("row", { name: /Asha Rao/ })).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+});
+
+test("WSUX-10: a spreadsheet opens with the sidebar collapsed; ⌘\\ shows it", async ({ page }) => {
+  await page.goto(`${BASE}/workspace-demo/#/c/c_budget`);
+  await expect(page.locator(".file-page .cv-t .cname")).toHaveText("Launch budget");
+  await expect(page.locator(".app > .sb")).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(page.locator(".app > .sb")).toBeVisible();
+  await page.locator(".sb").getByRole("link", { name: "Home" }).click();
+  await page.locator(".mn").getByText("Sprint 42 planning").first().click();
+  await expect(page.locator(".app > .sb")).toBeVisible();
+});
+
+test("WSUX-12: a starred file's star is filled", async ({ page }) => {
+  await open(page);
+  const star = page.locator(".cg .card").filter({ hasText: "Sprint 42 planning" }).getByRole("button", { name: "Favourite" });
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+  expect(await star.locator("svg").evaluate((s) => getComputedStyle(s).fill)).not.toBe("none");
+});
+
+test("WSUX-13: demo Settings › Backups shows the backup page", async ({ page }) => {
+  await page.goto(`${BASE}/workspace-demo/#/admin/settings`);
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Backups" }).click();
+  await expect(page.getByRole("button", { name: "Back up now" })).toBeVisible();
+  await expect(page.getByText("MySQL")).toHaveCount(0);
+});
+
+test("WSUX-14: opening a file does not mark it as edited", async ({ page }) => {
+  await open(page);
+  const card = page.locator(".cg .card").filter({ hasText: "Launch plan board" });
+  await expect(card).toContainText("Ravi");
+  await card.locator("a.card-a").click();
+  await expect(page.locator(".file-page .cv-t .cname")).toHaveText("Launch plan board");
+  await page.locator(".sb").getByRole("link", { name: "Home" }).click();
+  await expect(page.locator(".cg .card").filter({ hasText: "Launch plan board" })).toContainText("Ravi");
+});

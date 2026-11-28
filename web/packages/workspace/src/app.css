@@ -10,7 +10,7 @@
 .app .mn-b{overflow:auto}
 .app.sb-hidden>.sb{display:none}
 a{color:inherit;text-decoration:none}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .nv{font:inherit}
 .nv-row{display:flex;align-items:center}
 .nv-row .tw-b{width:1.5rem;min-width:1.5rem;padding:0;justify-content:center;flex:none}
@@ -138,3 +138,19 @@ a{color:inherit;text-decoration:none}
 
 /* The search results scroll inside the dialog; without a fixed height a 0 basis hid them. */
 .app-mask .cmdk-b{flex:1 1 auto;min-height:0}
+
+/* WSUX-12: a starred star is filled (the prototype's rule names its own icon class, `svg.i`). */
+.star[aria-pressed="true"] svg{fill:var(--amber-fg);stroke:var(--amber-fg)}
+
+/* WSUX-04: the file header's title; on the phone the folder above the name (10b), presence as a count. */
+.ph-title{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.ph-title .cname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph-par{font-size:.6875rem;color:var(--fg-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pres{display:inline-flex;align-items:center}
+.pres-n{align-items:center;gap:.25rem;height:1.625rem;padding:0 .5rem;border-radius:999px;background:var(--sunk);color:var(--fg-2);font-size:.75rem;font-weight:500}
+@media (max-width:48em){
+  .file-page .cv-t .crumbs{flex:1;min-width:0}
+  .file-page .cv-t .sp{display:none}
+  .ph-par.show-s{display:block!important}
+  .pres-n.show-s{display:inline-flex!important}
+}

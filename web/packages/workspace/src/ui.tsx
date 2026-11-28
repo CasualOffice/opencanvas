@@ -28,9 +28,23 @@ export function TypeTile({ type, size = "md" }: { type: FileType | string; size?
   );
 }
 
+/** People without a colour of their own get one of these, by name, so a list is not all one blue. */
+const AVATAR = ["#2a5ad7", "#7a45f0", "#c2491b", "#0b7a5f", "#c0306c", "#0f6b8f"];
+
+/** White or near-black initials, whichever reads better on `hex` (WSUX-08: AA on any colour). */
+export function inkOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return "#fff";
+  const n = parseInt(m[1]!, 16);
+  const lin = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const L = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? "#fff" : "#111114";
+}
+
 export function Avatar({ name, color, small }: { name: string; color?: string; small?: boolean }) {
+  const bg = color && /^#[0-9a-f]{6}$/i.test(color) ? color : AVATAR[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % AVATAR.length]!;
   return (
-    <span className={`av ${small ? "s" : ""}`} style={{ background: color || "var(--u0)" }} title={name}>
+    <span className={`av ${small ? "s" : ""}`} style={{ background: bg, color: inkOn(bg) }} title={name}>
       {initials(name)}
     </span>
   );

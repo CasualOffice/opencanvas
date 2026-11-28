@@ -121,6 +121,7 @@ function demoState() {
     trashDays: 30, history: { allHours: 24, hourlyDays: 7, dailyDays: 90 }, signupDomains: ["acme.example"], membersCreateWorkspaces: true,
     accent: "#2a5ad7", signInMessage: "",
     smtp: { enabled: false, host: "", port: 587, security: "starttls", username: "", password: "", hasPassword: false, from: "" },
+    backups: { enabled: true, schedule: "daily", hour: 2, keep: 14 },
   };
   return { spaces, folders, files, invites, notes, settings, users: USERS.map((u) => ({ ...u, teams: [...u.teams] })), checklist: { account: true, invite: true, signIn: true, email: false, backup: false, dismissed: false } };
 }
@@ -152,7 +153,6 @@ export function demoApi() {
   const location_ = (f: DemoFile) => [space(f.workspaceId)?.name, folder(f.folderId)?.name].filter(Boolean).join(" › ");
   const me = (): Me => ({ id: ME.id, name: st.users[0]!.name, email: ME.email, role: ME.role, color: ME.color, org: { name: st.settings.orgName, accent: st.settings.accent, publicLinks: true }, unread: st.notes.filter((n) => !n.read).length });
   const userName = (uid: string) => st.users.find((u) => u.id === uid)?.name ?? uid;
-  const touch = (f: DemoFile) => ((f.updatedAt = Date.now()), (f.updatedBy = st.users[0]!.name), f.version++);
   const create = (b: { type?: FileType; templateId?: string; workspaceId: string; folderId?: string }) => {
     const tpl = b.templateId ? get(b.templateId) : null;
     const type = (tpl?.type ?? b.type ?? "document") as FileType;
@@ -250,7 +250,6 @@ export function demoApi() {
     ["DELETE", /^\/canvases\/([\w-]+)\/star$/, ([, c]) => void (get(c!).star = false)],
     ["POST", /^\/canvases\/([\w-]+)\/launch$/, ([, c]) => {
       const f = get(c!);
-      touch(f);
       return { token: launchUrl(f) };
     }],
     ["GET", /^\/canvases\/([\w-]+)\/versions$/, ([, c]) => versions(get(c!))],
@@ -342,7 +341,7 @@ export function demoApi() {
     // Settings › Save says "Demo: not saved" (pages.tsx); the organisation keeps its settings.
     ["PUT", /^\/admin\/settings$/, () => ({})],
     ["GET", /^\/admin\/about$/, () => ({ version: "0.4.4", license: "Apache-2.0", database: "In this browser (demo)", storage: "Nothing is stored", canvases: live().length, users: st.users.length })],
-    ["GET", /^\/admin\/backups$/, () => ({ backups: [], dir: "backups/" })],
+    ["GET", /^\/admin\/backups$/, () => ({ backups: [], dir: "backups/", last: null, next: null, database: "sqlite" })],
     ["POST", /^\/admin\/backups$/, () => fail(400, "Demo: backups need a server")],
   ];
 
