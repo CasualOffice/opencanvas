@@ -110,3 +110,169 @@ for (const scheme of ["light", "dark"] as const)
     const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   });
+
+// WSUX-01 (owner, P0): no browser dialogs anywhere. prompt, confirm and alert are stubbed to
+// record a call; every flow that used one now runs in an in-app dialog.
+const noBrowserDialogs = async (page: Page) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __dialogs: string[] } & Record<string, unknown>;
+    w.__dialogs = [];
+    for (const k of ["prompt", "confirm", "alert"]) w[k] = (m?: string) => (w.__dialogs.push(`${k}: ${m}`), null);
+  });
+};
+const dialogsCalled = (page: Page) => page.evaluate(() => (window as unknown as { __dialogs: string[] }).__dialogs);
+
+test("WSUX-01: the source never calls prompt, confirm or alert", () => {
+  const dir = path.join(ROOT, "web/packages/workspace/src");
+  const bad = fs
+    .readdirSync(dir)
+    .filter((f) => /\.tsx?$/.test(f))
+    .flatMap((f) => fs.readFileSync(path.join(dir, f), "utf8").split("\n").map((l, i) => [f, i + 1, l] as const))
+    .filter(([, , l]) => /(^|[^\w.])(window\.)?(prompt|confirm|alert)\s*\(/.test(l) && !/^\s*(\/\/|\/?\*)/.test(l))
+    .map(([f, n, l]) => `${f}:${n}: ${l.trim()}`);
+  expect(bad).toEqual([]);
+});
+
+test("WSUX-01: New folder, Rename and Move to Trash use in-app dialogs, with inline validation and Undo", async ({ page }) => {
+  await noBrowserDialogs(page);
+  await open(page);
+  await page.getByRole("button", { name: "New" }).first().click();
+  await page.getByRole("menu", { name: "New" }).getByRole("menuitem", { name: "Folder" }).click();
+  const nf = page.getByRole("dialog", { name: "New folder" });
+  await expect(nf).toBeVisible();
+  await nf.getByRole("textbox", { name: "Name" }).fill("");
+  await page.keyboard.press("Enter");
+  await expect(nf.getByText("Give it a name.")).toBeVisible();
+  await nf.getByRole("textbox", { name: "Name" }).fill("Specs");
+  await page.keyboard.press("Enter");
+  await expect(nf).toHaveCount(0);
+  await expect(page.locator(".sb").getByText("Specs")).toBeVisible();
+  await expect(page.locator(".mn-t .cname")).toHaveText("Specs");
+
+  await page.locator(".sb").getByRole("link", { name: "Home" }).click();
+  await page.locator(".mn").getByText("Sprint 42 planning").first().click();
+  await page.locator(".file-page").getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const rn = page.getByRole("dialog", { name: "Rename" });
+  await expect(rn.getByRole("textbox", { name: "Name" })).toHaveValue("Sprint 42 planning");
+  await page.keyboard.press("Escape");
+  await expect(rn).toHaveCount(0);
+  await page.locator(".file-page").getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await rn.getByRole("textbox", { name: "Name" }).fill("Sprint 43 planning");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".file-page .cv-t .cname")).toHaveText("Sprint 43 planning");
+
+  await page.locator(".file-page").getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Move to Trash" }).click();
+  const toast = page.locator(".app-toast");
+  await expect(toast).toContainText("moved to Trash");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await page.locator(".sb").getByRole("link", { name: "Trash" }).click();
+  await expect(page.getByRole("heading", { name: "Trash" })).toBeVisible();
+  await expect(page.locator(".mn")).not.toContainText("Sprint 43 planning");
+  expect(await dialogsCalled(page)).toEqual([]);
+});
+
+test("WSUX-01: New team and Add person use in-app dialogs", async ({ page }) => {
+  await noBrowserDialogs(page);
+  await page.goto(`${BASE}/workspace-demo/#/admin/members`);
+  await page.getByRole("tab", { name: /Teams/ }).click();
+  await page.getByRole("button", { name: "New team" }).click();
+  const nt = page.getByRole("dialog", { name: "New team" });
+  await nt.getByRole("textbox", { name: "Name" }).fill("Support");
+  await nt.getByRole("button", { name: "Create" }).click();
+  await expect(page.locator(".tbl")).toContainText("Support");
+  await page.getByRole("row", { name: /Support/ }).getByRole("button", { name: "Add person" }).click();
+  const ap = page.getByRole("dialog", { name: "Add to Support" });
+  await ap.getByRole("button", { name: "Add" }).click();
+  await expect(ap.getByText("Pick someone.")).toBeVisible();
+  await ap.getByLabel("Person").selectOption({ label: "Ravi Menon · ravi@acme.example" });
+  await ap.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByRole("row", { name: /Support/ })).toContainText("Ravi Menon");
+  expect(await dialogsCalled(page)).toEqual([]);
+});
+
+// WSUX-02 (owner): context menus on files, folders, workspaces, sidebar items and empty space;
+// the same menu from the ⋯ button, Shift+F10 and a long press on the phone.
+const FILE_ITEMS = ["Open", "Open in new tab", "Rename", "Move to…", "Duplicate", "Add to favourites", "Share", "Copy link", "Download", "Move to Trash"];
+
+test("WSUX-02: right-click a file card, a folder, a workspace, a sidebar item and empty space", async ({ page }) => {
+  await noBrowserDialogs(page);
+  await open(page);
+  const budget = page.locator(".cg .card").filter({ hasText: "Launch budget" });
+  await budget.click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Launch budget" });
+  await expect(menu.getByRole("menuitem")).toHaveText(FILE_ITEMS);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  // Move to…: into the Design folder.
+  await budget.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Move to…" }).click();
+  const mv = page.getByRole("dialog", { name: "Move “Launch budget”" });
+  await mv.getByLabel("Destination").selectOption({ label: "General › Design" });
+  await mv.getByRole("button", { name: "Move" }).click();
+  await expect(budget).toContainText("General › Design");
+
+  // A folder in the sidebar.
+  await page.locator(".sb").getByRole("button", { name: "Expand General" }).click();
+  await page.locator(".sb").getByRole("link", { name: "Planning" }).click({ button: "right" });
+  const fm = page.getByRole("menu", { name: "Planning" });
+  await expect(fm.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+  await expect(fm.getByRole("menuitem", { name: "Move to Trash" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // A workspace and a plain sidebar item.
+  await page.locator(".sb").getByRole("link", { name: "Welcome" }).click({ button: "right" });
+  await expect(page.getByRole("menu", { name: "Welcome" }).getByRole("menuitem", { name: "New folder" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.locator(".sb").getByRole("link", { name: "Recent" }).click({ button: "right" });
+  await expect(page.getByRole("menu", { name: "Recent" }).getByRole("menuitem")).toHaveText(["Open", "Open in new tab"]);
+  await page.keyboard.press("Escape");
+
+  // Empty space in the main area: New…
+  const box = (await page.locator(".mn-b").boundingBox())!;
+  await page.mouse.click(box.x + box.width - 20, box.y + box.height - 20, { button: "right" });
+  const em = page.getByRole("menu", { name: "New" });
+  await expect(em.getByRole("menuitem", { name: /^Document/ })).toBeVisible();
+  await expect(em.getByRole("menuitem", { name: /^Folder/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await dialogsCalled(page)).toEqual([]);
+});
+
+test("WSUX-02: the ⋯ button and Shift+F10 open the same menu; keys move and Escape returns focus", async ({ page }) => {
+  await open(page);
+  const more = page.locator(".cg").getByRole("button", { name: "Actions for Launch plan board" });
+  await more.click();
+  const menu = page.getByRole("menu", { name: "Launch plan board" });
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Open in new tab" })).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(menu.getByRole("menuitem", { name: "Move to Trash" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  await page.locator(".cg .card").filter({ hasText: "Product backlog" }).locator("a.card-a").focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(page.getByRole("menu", { name: "Product backlog" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Add to favourites" }).click();
+  await expect(page.locator(".sb").getByRole("link", { name: /Favourites/ })).toContainText("2");
+});
+
+test("WSUX-02: a long press on the phone opens the menu", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/workspace-demo/#/w/w_general`);
+  const card = page.locator(".cg .card").filter({ hasText: "Launch budget" }).locator("a.card-a");
+  await expect(card).toBeVisible();
+  const b = (await card.boundingBox())!;
+  const at = { pointerType: "touch", clientX: b.x + 30, clientY: b.y + 30, bubbles: true, isPrimary: true, pointerId: 1 };
+  await card.dispatchEvent("pointerdown", at);
+  await page.waitForTimeout(700);
+  await card.dispatchEvent("pointerup", at);
+  await expect(page.getByRole("menu", { name: "Launch budget" })).toBeVisible();
+  await ctx.close();
+});

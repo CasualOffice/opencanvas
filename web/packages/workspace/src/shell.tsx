@@ -7,11 +7,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Bell, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, X, Clock, Folder, FolderPlus, Home, LayoutGrid, LayoutTemplate, List, Lock, LogOut,
-  Menu, Plus, Search, Settings2, Star, Trash2, Upload, User, Users,
+  Menu, MoreHorizontal, Plus, Search, Settings2, Star, Trash2, Upload, User, Users,
 } from "lucide-react";
 import { ago, api, TYPES, type Card, type FileType, type Me, type Space } from "./api";
 import { go, link, onLink, signOutTo } from "./router";
-import { Avatar, Empty, Modal, TypeIcon, TypeTile, useToast } from "./ui";
+import { useActions } from "./actions";
+import { Avatar, Empty, Modal, TypeIcon, TypeTile, useContextMenu, useMenu, useToast, type MenuItem } from "./ui";
 
 export interface AppData {
   me: Me;
@@ -21,6 +22,9 @@ export interface AppData {
   reload: () => Promise<void>;
   openSearch: () => void;
   openNew: (where?: { workspaceId: string; folderId?: string | null }) => void;
+  openTemplates: (where: { workspaceId: string; folderId?: string | null }) => void;
+  /** The share dialog (5a) for any file, from its page or a menu. */
+  openShare: (c: Card) => void;
 }
 
 export const AppCtx = createContext<AppData>(null as unknown as AppData);
@@ -47,38 +51,30 @@ function placeName(spaces: Space[], p: { workspaceId: string; folderId?: string 
 
 /** The New menu (13a): the four types, then a template, a folder, import. */
 export function NewMenu({ place, onClose, onTemplate, style }: { place: { workspaceId: string; folderId?: string | null }; onClose: () => void; onTemplate: () => void; style?: React.CSSProperties }) {
-  const { spaces, reload } = useApp();
+  const { spaces } = useApp();
   const toast = useToast();
+  const acts = useActions();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const from = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     const out = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
-    setTimeout(() => document.addEventListener("mousedown", out), 0);
-    return () => document.removeEventListener("mousedown", out);
+    const t = setTimeout(() => document.addEventListener("mousedown", out), 0);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("mousedown", out);
+      if (from?.isConnected && !document.querySelector("[role=dialog]")) from.focus();
+    };
   }, [onClose]);
-  const create = async (type: FileType) => {
+  const create = (type: FileType) => {
     onClose();
-    try {
-      const r = await api.post<{ id: string }>("/canvases", { type, workspaceId: place.workspaceId, folderId: place.folderId || undefined });
-      await reload();
-      go(`/c/${r.id}`);
-    } catch (e) {
-      toast(String((e as Error).message));
-    }
+    void acts.createFile(place, type);
   };
-  const folder = async () => {
+  const folder = () => {
     onClose();
-    const name = prompt("Folder name", "New folder");
-    if (!name) return;
-    try {
-      await api.post("/folders", { workspaceId: place.workspaceId, parentId: place.folderId || undefined, name });
-      await reload();
-      toast(`Folder “${name}” created`);
-    } catch (e) {
-      toast(String((e as Error).message));
-    }
+    acts.newFolder(place);
   };
   const keys = (e: React.KeyboardEvent) => {
     const items = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
@@ -208,21 +204,87 @@ function SpaceIcon({ s }: { s: Space }) {
   return <span className={`wt t-${s.personal ? "gray" : s.color}`}>{s.personal ? <Lock size={12} /> : <span className="wt-l">{s.name.slice(0, 1).toUpperCase()}</span>}</span>;
 }
 
-function Tree({ s, folders, parent, path, depth }: { s: Space; folders: Space["folders"]; parent: string | null; path: string; depth: number }) {
+/** A ⋯ button that opens an item's menu (WSUX-02). */
+export function MoreButton({ label, items, className = "" }: { label: string; items: () => MenuItem[]; className?: string }) {
+  const open = useMenu();
+  return (
+    <button
+      type="button"
+      className={`btn ic more-b ${className}`}
+      aria-label={`Actions for ${label}`}
+      aria-haspopup="menu"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        open(e.currentTarget, label, items());
+      }}
+    >
+      <MoreHorizontal size={14} />
+    </button>
+  );
+}
+
+function FolderNode({ s, f, path, depth, onNavigate }: { s: Space; f: Space["folders"][number]; path: string; depth: number; onNavigate?: () => void }) {
+  const acts = useActions();
+  const cm = useContextMenu(f.name, () => acts.folderItems(s, f));
+  return (
+    <div>
+      <div className="nv-row has-more">
+        <a className="nv" href={link(`/f/${f.id}`)} onClick={(e) => (onLink(e, `/f/${f.id}`), onNavigate?.())} aria-current={path === `/f/${f.id}` ? "true" : undefined} {...cm}>
+          <span className="tw" />
+          <Folder size={16} />
+          <span className="l">{f.name}</span>
+        </a>
+        <MoreButton label={f.name} items={() => acts.folderItems(s, f)} className="sb-more" />
+      </div>
+      <Tree s={s} folders={s.folders} parent={f.id} path={path} depth={depth + 1} onNavigate={onNavigate} />
+    </div>
+  );
+}
+
+function Tree({ s, folders, parent, path, depth, onNavigate }: { s: Space; folders: Space["folders"]; parent: string | null; path: string; depth: number; onNavigate?: () => void }) {
   const kids = folders.filter((f) => f.parentId === parent);
   if (!kids.length || depth > 8) return null;
   return (
     <div className="tree" role="group">
       {kids.map((f) => (
-        <div key={f.id}>
-          <a className="nv" href={link(`/f/${f.id}`)} onClick={(e) => onLink(e, `/f/${f.id}`)} aria-current={path === `/f/${f.id}` ? "true" : undefined}>
-            <span className="tw" />
-            <Folder size={16} />
-            <span className="l">{f.name}</span>
-          </a>
-          <Tree s={s} folders={folders} parent={f.id} path={path} depth={depth + 1} />
-        </div>
+        <FolderNode key={f.id} s={s} f={f} path={path} depth={depth} onNavigate={onNavigate} />
       ))}
+    </div>
+  );
+}
+
+function NavItem({ to, label, icon, extra, path, onNavigate }: { to: string; label: string; icon: ReactNode; extra?: ReactNode; path: string; onNavigate?: () => void }) {
+  const acts = useActions();
+  const cm = useContextMenu(label, () => acts.navItems(to));
+  return (
+    <a className="nv" href={link(`${to}`)} onClick={(e) => (onLink(e, to), onNavigate?.())} aria-current={path === to ? "true" : undefined} {...cm}>
+      {icon}
+      <span className="l">{label}</span>
+      {extra}
+    </a>
+  );
+}
+
+function SpaceNode({ s, path, isOpen, onToggle, onNavigate }: { s: Space; path: string; isOpen: boolean; onToggle: () => void; onNavigate?: () => void }) {
+  const acts = useActions();
+  const cm = useContextMenu(s.name, () => acts.spaceItems(s));
+  return (
+    <div>
+      <div className="nv-row has-more">
+        <button className="nv tw-b" aria-label={isOpen ? `Collapse ${s.name}` : `Expand ${s.name}`} aria-expanded={isOpen} onClick={onToggle} disabled={!s.folders.length}>
+          <span className="tw" data-open={isOpen}>
+            {s.folders.length ? <ChevronRight size={14} /> : null}
+          </span>
+        </button>
+        <a className="nv" href={link(`/w/${s.id}`)} onClick={(e) => (onLink(e, `/w/${s.id}`), onNavigate?.())} aria-current={path === `/w/${s.id}` ? "true" : undefined} {...cm}>
+          <SpaceIcon s={s} />
+          <span className="l">{s.name}</span>
+          {s.visibility === "private" && !s.personal && <Lock size={12} />}
+        </a>
+        <MoreButton label={s.name} items={() => acts.spaceItems(s)} className="sb-more" />
+      </div>
+      {isOpen && <Tree s={s} folders={s.folders} parent={null} path={path} depth={0} onNavigate={onNavigate} />}
     </div>
   );
 }
@@ -230,13 +292,7 @@ function Tree({ s, folders, parent, path, depth }: { s: Space; folders: Space["f
 export function Sidebar({ path, onNavigate }: { path: string; onNavigate?: () => void }) {
   const { me, spaces, favourites, openSearch } = useApp();
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const nv = (to: string, label: string, icon: ReactNode, extra?: ReactNode) => (
-    <a className="nv" href={link(`${to}`)} onClick={(e) => (onLink(e, to), onNavigate?.())} aria-current={path === to ? "true" : undefined}>
-      {icon}
-      <span className="l">{label}</span>
-      {extra}
-    </a>
-  );
+  const nv = (to: string, label: string, icon: ReactNode, extra?: ReactNode) => <NavItem to={to} label={label} icon={icon} extra={extra} path={path} onNavigate={onNavigate} />;
   const signOut = async () => {
     await api.post("/auth/logout").catch(() => {});
     signOutTo();
@@ -264,23 +320,7 @@ export function Sidebar({ path, onNavigate }: { path: string; onNavigate?: () =>
         <div role="group" aria-label="Workspaces">
           {spaces.map((s) => {
             const isOpen = open[s.id] ?? (path === `/w/${s.id}` || s.folders.some((f) => path === `/f/${f.id}`));
-            return (
-              <div key={s.id}>
-                <div className="nv-row">
-                  <button className="nv tw-b" aria-label={isOpen ? `Collapse ${s.name}` : `Expand ${s.name}`} aria-expanded={isOpen} onClick={() => setOpen({ ...open, [s.id]: !isOpen })} disabled={!s.folders.length}>
-                    <span className="tw" data-open={isOpen}>
-                      {s.folders.length ? <ChevronRight size={14} /> : null}
-                    </span>
-                  </button>
-                  <a className="nv" href={link(`/w/${s.id}`)} onClick={(e) => (onLink(e, `/w/${s.id}`), onNavigate?.())} aria-current={path === `/w/${s.id}` ? "true" : undefined}>
-                    <SpaceIcon s={s} />
-                    <span className="l">{s.name}</span>
-                    {s.visibility === "private" && !s.personal && <Lock size={12} />}
-                  </a>
-                </div>
-                {isOpen && <Tree s={s} folders={s.folders} parent={null} path={path} depth={0} />}
-              </div>
-            );
+            return <SpaceNode key={s.id} s={s} path={path} isOpen={isOpen} onToggle={() => setOpen({ ...open, [s.id]: !isOpen })} onNavigate={onNavigate} />;
           })}
         </div>
         <div className="cap">More</div>
@@ -351,29 +391,67 @@ function where(c: Card) {
   return [c.workspace, c.folder].filter(Boolean).join(" › ");
 }
 
-export function FileList({ list, mode, onStar }: { list: Card[]; mode: "grid" | "list"; onStar: (c: Card) => void }) {
+function FileCard({ c, onStar, after }: { c: Card; onStar: (c: Card) => void; after: () => void }) {
+  const acts = useActions();
+  const items = () => acts.fileItems(c, { after });
+  const cm = useContextMenu(c.name, items);
+  return (
+    <div className="card" onContextMenu={cm.onContextMenu}>
+      <a href={link(`/c/${c.id}`)} onClick={(e) => onLink(e, `/c/${c.id}`)} className="card-a" aria-label={`${c.name}, ${TYPES.find((t) => t.id === c.type)?.label}`} {...cm}>
+        <Thumb c={c} />
+        <div className="card-b">
+          <b>
+            <TypeTile type={c.type} size="sm" />
+            <span>{c.name}</span>
+          </b>
+          <small>
+            {where(c)} · {c.updatedBy ? `${c.updatedBy.split(" ")[0]}, ` : ""}
+            {ago(c.updatedAt)}
+          </small>
+        </div>
+      </a>
+      <span className="card-acts">
+        <button className="star" aria-label="Favourite" aria-pressed={c.star} onClick={() => onStar(c)}>
+          <Star size={14} />
+        </button>
+        <MoreButton label={c.name} items={items} className="card-more" />
+      </span>
+    </div>
+  );
+}
+
+function FileRow({ c, onStar, after }: { c: Card; onStar: (c: Card) => void; after: () => void }) {
+  const acts = useActions();
+  const items = () => acts.fileItems(c, { after });
+  const cm = useContextMenu(c.name, items);
+  return (
+    <tr className="rw" onContextMenu={cm.onContextMenu}>
+      <td>
+        <a className="nm" href={link(`/c/${c.id}`)} onClick={(e) => onLink(e, `/c/${c.id}`)} {...cm}>
+          <TypeTile type={c.type} />
+          {c.name}
+        </a>
+      </td>
+      <td className="dimc">{TYPES.find((t) => t.id === c.type)?.label}</td>
+      <td className="dimc hide-s">{where(c)}</td>
+      <td className="hide-s">{c.updatedBy ?? ""}</td>
+      <td className="dimc">{ago(c.updatedAt)}</td>
+      <td className="row-acts">
+        <button className="btn ic star" style={{ opacity: 1, position: "static", boxShadow: "none" }} aria-label="Favourite" aria-pressed={c.star} onClick={() => onStar(c)}>
+          <Star size={14} />
+        </button>
+        <MoreButton label={c.name} items={items} />
+      </td>
+    </tr>
+  );
+}
+
+export function FileList({ list, mode, onStar, after = () => {} }: { list: Card[]; mode: "grid" | "list"; onStar: (c: Card) => void; after?: () => void }) {
   if (mode === "grid")
     return (
       <div className="cg">
         {list.map((c) => (
-          <div className="card" key={c.id}>
-            <a href={link(`/c/${c.id}`)} onClick={(e) => onLink(e, `/c/${c.id}`)} className="card-a" aria-label={`${c.name}, ${TYPES.find((t) => t.id === c.type)?.label}`}>
-              <Thumb c={c} />
-              <div className="card-b">
-                <b>
-                  <TypeTile type={c.type} size="sm" />
-                  <span>{c.name}</span>
-                </b>
-                <small>
-                  {where(c)} · {c.updatedBy ? `${c.updatedBy.split(" ")[0]}, ` : ""}
-                  {ago(c.updatedAt)}
-                </small>
-              </div>
-            </a>
-            <button className="star" aria-label="Favourite" aria-pressed={c.star} onClick={() => onStar(c)}>
-              <Star size={14} />
-            </button>
-          </div>
+          <FileCard key={c.id} c={c} onStar={onStar} after={after} />
         ))}
       </div>
     );
@@ -394,23 +472,7 @@ export function FileList({ list, mode, onStar }: { list: Card[]; mode: "grid" | 
         </thead>
         <tbody>
           {list.map((c) => (
-            <tr className="rw" key={c.id}>
-              <td>
-                <a className="nm" href={link(`/c/${c.id}`)} onClick={(e) => onLink(e, `/c/${c.id}`)}>
-                  <TypeTile type={c.type} />
-                  {c.name}
-                </a>
-              </td>
-              <td className="dimc">{TYPES.find((t) => t.id === c.type)?.label}</td>
-              <td className="dimc hide-s">{where(c)}</td>
-              <td className="hide-s">{c.updatedBy ?? ""}</td>
-              <td className="dimc">{ago(c.updatedAt)}</td>
-              <td>
-                <button className="btn ic star" style={{ opacity: 1, position: "static", boxShadow: "none" }} aria-label="Favourite" aria-pressed={c.star} onClick={() => onStar(c)}>
-                  <Star size={14} />
-                </button>
-              </td>
-            </tr>
+            <FileRow key={c.id} c={c} onStar={onStar} after={after} />
           ))}
         </tbody>
       </table>
@@ -444,6 +506,15 @@ export function Browse({ path }: { path: string }) {
     setList(null);
     load().catch(() => setList([]));
   }, [load]);
+  // After any change elsewhere (a menu's rename, move or trash reloads the app data), refresh.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) return void (first.current = false);
+    load().catch(() => {});
+  }, [recent, spaces]); // eslint-disable-line react-hooks/exhaustive-deps
+  const acts = useActions();
+  const place = space ? { workspaceId: space.id, folderId: folder } : defaultPlace(spaces, path);
+  const emptyMenu = useContextMenu("New", () => acts.newItems(me.role === "guest" ? null : place));
   useEffect(() => localStorage.setItem("ws.mode", mode), [mode]);
   const star = async (c: Card) => {
     await (c.star ? api.del(`/canvases/${c.id}/star`) : api.put(`/canvases/${c.id}/star`));
@@ -486,7 +557,14 @@ export function Browse({ path }: { path: string }) {
           <ChevronDown size={14} />
         </button>
       </div>
-      <div className="mn-b">
+      <div
+        className="mn-b"
+        onContextMenu={(e) => {
+          // Empty space only: cards, rows and links have their own menus; inputs keep the browser's.
+          if ((e.target as HTMLElement).closest("a,button,input,select,textarea,.card,tr")) return;
+          if (me.role !== "guest" && place) emptyMenu.onContextMenu(e);
+        }}
+      >
         {path === "/" && (me.role === "owner" || me.role === "admin") && <Checklist />}
         {path === "/" && (
           <>
@@ -562,7 +640,7 @@ export function Browse({ path }: { path: string }) {
         {list === null ? (
           <div className="loading" aria-busy="true" />
         ) : list.length ? (
-          <FileList list={list} mode={mode} onStar={star} />
+          <FileList list={list} mode={mode} onStar={star} after={() => void load()} />
         ) : view === "shared" ? (
           <Empty icon={<Users size={28} />} title="Nothing shared with you yet" text="When someone shares a file or folder with you, or adds you to a team, it shows up here." />
         ) : view === "favourites" ? (

@@ -8,12 +8,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, Building2, Check, Copy, Download, Globe, History, LayoutTemplate, Link2, Lock, MessageSquare, MoreHorizontal, PanelLeft, Pencil, Share, Star, Trash2, UserPlus, Users, X,
+  ArrowLeft, Building2, Check, Download, Globe, History, LayoutTemplate, Link2, Lock, MessageSquare, MoreHorizontal, PanelLeft, Share, Star, UserPlus, Users, X,
 } from "lucide-react";
 import { ago, api, DEMO, type Card } from "./api";
 import { absUrl, go, link, onLink } from "./router";
 import { useApp } from "./shell";
-import { Avatar, Modal, TypeTile, useToast } from "./ui";
+import { pendingExport, useActions } from "./actions";
+import { Avatar, Modal, TypeTile, useMenu, useToast, type MenuItem } from "./ui";
 
 interface Presence {
   id: string;
@@ -30,8 +31,10 @@ export function EditorFrame({
   renew,
   title,
   postRef,
+  onReady,
 }: {
   token: string;
+  onReady?: () => void;
   onPresence?: (p: Presence[]) => void;
   onSaved?: (s: "saving" | "saved") => void;
   onClosed?: (why: string) => void;
@@ -62,6 +65,7 @@ export function EditorFrame({
         post("Host_PostmessageReady");
         const dark = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
         post("Action_Theme", { theme: dark ? "dark" : "light" });
+        onReady?.();
       }
       if (MessageId === "Presence_Changed") onPresence?.((Values.users as Presence[]) || []);
       if (MessageId === "Doc_ModifiedStatus") onSaved?.(Values.Modified ? "saving" : "saved");
@@ -84,7 +88,7 @@ export function EditorFrame({
     };
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);
-  }, [onPresence, onSaved, onClosed, renew, toast, postRef]);
+  }, [onPresence, onSaved, onClosed, renew, toast, postRef, onReady]);
   return (
     <>
       <form ref={form} method="post" action="/v1/launch" target={name.current} hidden>
@@ -427,7 +431,8 @@ export function FilePage({ id, onToggleSidebar }: { id: string; onToggleSidebar:
   const [saved, setSaved] = useState<"saving" | "saved">("saved");
   const [share, setShare] = useState(false);
   const [hist, setHist] = useState(false);
-  const [more, setMore] = useState(false);
+  const acts = useActions();
+  const openMenu = useMenu();
   const [closed, setClosed] = useState("");
   const post = useRef<((id: string, v?: object) => void) | null>(null);
   const load = useCallback(async () => {
@@ -486,43 +491,42 @@ export function FilePage({ id, onToggleSidebar }: { id: string; onToggleSidebar:
       </div>
     );
   if (!file) return <div className="loading" aria-busy="true" />;
-  const full = file.role === "full";
+
   const parts = location_.split(" › ");
-  const act = async (what: string) => {
-    setMore(false);
+  const template = async () => {
     try {
-      if (what === "rename") {
-        const n = prompt("Rename", file.name);
-        if (n && n.trim()) {
-          await api.patch(`/canvases/${id}`, { name: n });
-          await load();
-          await reload();
-        }
-      }
-      if (what === "duplicate") {
-        const r = await api.post<{ id: string }>(`/canvases/${id}/duplicate`);
-        await reload();
-        toast("Copy made", { label: "Open", run: () => go(`/c/${r.id}`) });
-      }
-      if (what === "template") {
-        await api.patch(`/canvases/${id}`, { isTemplate: !file.isTemplate });
-        await load();
-        toast(file.isTemplate ? "No longer a template" : "Saved as a template for everyone");
-      }
-      if (what === "link") {
-        await navigator.clipboard?.writeText(absUrl(`/c/${id}`)).catch(() => {});
-        toast("Link copied. Only people with access can open it.");
-      }
-      if (what === "delete") {
-        if (!confirm(`Move “${file.name}” to Trash? It is kept 30 days.`)) return;
-        await api.del(`/canvases/${id}`);
-        await reload();
-        toast(`“${file.name}” moved to Trash`, { label: "Undo", run: () => api.post(`/trash/canvas/${id}/restore`).then(() => reload()) });
-        go(file.folderId ? `/f/${file.folderId}` : `/w/${file.workspaceId}`);
-      }
+      await api.patch(`/canvases/${id}`, { isTemplate: !file.isTemplate });
+      await load();
+      toast(file.isTemplate ? "No longer a template" : "Saved as a template for everyone");
     } catch (e) {
       toast((e as Error).message);
     }
+  };
+  const back = () => go(file.folderId ? `/f/${file.folderId}` : `/w/${file.workspaceId}`);
+  // The More menu (4a, 10b): the same actions as a file's context menu, then history and exports.
+  const moreItems = (): MenuItem[] => {
+    const base = acts.fileItems(file, { open: false, after: () => void load() }).map((it) =>
+      it !== "sep" && it.label === "Move to Trash" ? { ...it, run: () => void acts.trashFile(file, back) } : it,
+    );
+    const trash = base.splice(base.length - 2, 2);
+    const keep = base.filter((it) => it === "sep" || (it.label !== "Share" && it.label !== "Download"));
+    return [
+      ...keep,
+      { label: "History", icon: <History size={14} />, run: () => post.current?.("Action_OpenPanel", { panel: "history" }) },
+      { label: "All saved versions", icon: <History size={14} />, run: () => setHist(true) },
+      "sep",
+      ...[["pdf", "PDF"], ["docx", "Word"], ["md", "Markdown"], ["ocanvas", "OpenCanvas file"]]
+        .filter(([f]) => file.type === "document" || f === "ocanvas" || f === "pdf")
+        .map(([f, l]) => ({ label: `Download as ${l}`, icon: <Download size={14} />, run: () => post.current?.("Action_Export", { format: f }) })),
+      ...(me.role === "owner" || me.role === "admin" ? [{ label: file.isTemplate ? "Stop using as a template" : "Save as template", icon: <LayoutTemplate size={14} />, run: () => void template() }] : []),
+      ...trash,
+    ];
+  };
+  const onReady = () => {
+    const f = pendingExport.get(id);
+    if (!f) return;
+    pendingExport.delete(id);
+    post.current?.("Action_Export", { format: f });
   };
   const star = async () => {
     await (file.star ? api.del(`/canvases/${id}/star`) : api.put(`/canvases/${id}/star`));
@@ -588,53 +592,9 @@ export function FilePage({ id, onToggleSidebar }: { id: string; onToggleSidebar:
           <Share size={14} />
           <span className="hide-s">Share</span>
         </button>
-        <div style={{ position: "relative" }}>
-          <button className="btn ic" aria-label="More" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore(!more)}>
-            <MoreHorizontal size={16} />
-          </button>
-          {more && (
-            <div className="pop more-menu" role="menu">
-              <button className="mi" role="menuitem" onClick={() => act("rename")} disabled={file.role === "view" || file.role === "comment"}>
-                <Pencil size={14} />
-                Rename
-              </button>
-              <button className="mi" role="menuitem" onClick={() => act("duplicate")}>
-                <Copy size={14} />
-                Duplicate
-              </button>
-              <button className="mi" role="menuitem" onClick={() => act("link")}>
-                <Link2 size={14} />
-                Copy link
-              </button>
-              <button className="mi show-s" role="menuitem" onClick={() => (setMore(false), post.current?.("Action_OpenPanel", { panel: "history" }))}>
-                <History size={14} />
-                History
-              </button>
-              <button className="mi" role="menuitem" onClick={() => (setMore(false), setHist(true))}>
-                <History size={14} />
-                All saved versions
-              </button>
-              <div className="sepl" />
-              {[["pdf", "PDF"], ["docx", "Word"], ["md", "Markdown"], ["ocanvas", "OpenCanvas file"]].map(([f, l]) => (
-                <button className="mi" role="menuitem" key={f} onClick={() => (setMore(false), post.current?.("Action_Export", { format: f }))}>
-                  <Download size={14} />
-                  Download as {l}
-                </button>
-              ))}
-              {(me.role === "owner" || me.role === "admin") && (
-                <button className="mi" role="menuitem" onClick={() => act("template")}>
-                  <LayoutTemplate size={14} />
-                  {file.isTemplate ? "Stop using as a template" : "Save as template"}
-                </button>
-              )}
-              <div className="sepl" />
-              <button className="mi" role="menuitem" onClick={() => act("delete")} disabled={!full}>
-                <Trash2 size={14} />
-                Move to Trash
-              </button>
-            </div>
-          )}
-        </div>
+        <button className="btn ic" aria-label="More" aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget, file.name, moreItems())}>
+          <MoreHorizontal size={16} />
+        </button>
       </div>
       {closed && (
         <div className="banner" role="alert">
@@ -645,7 +605,7 @@ export function FilePage({ id, onToggleSidebar }: { id: string; onToggleSidebar:
         </div>
       )}
       <div className="cv-b">
-        {token && <EditorFrame token={token} title={file.name} onPresence={setPeople} onSaved={setSaved} onClosed={setClosed} renew={launch} postRef={post} />}
+        {token && <EditorFrame token={token} title={file.name} onPresence={setPeople} onSaved={setSaved} onClosed={setClosed} renew={launch} postRef={post} onReady={onReady} />}
         {hist && <VersionPanel file={file} onClose={() => setHist(false)} />}
       </div>
       {share && (

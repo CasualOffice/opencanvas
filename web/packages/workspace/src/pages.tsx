@@ -10,7 +10,7 @@ import { ago, api, DEMO, TYPES } from "./api";
 import { addPasskey, deviceName, passkeysSupported } from "./passkey";
 import { go, link, onLink, signOutTo } from "./router";
 import { useApp } from "./shell";
-import { Avatar, Empty, Modal, TypeTile, useToast } from "./ui";
+import { Avatar, Empty, Modal, TypeTile, useDialogs, useToast } from "./ui";
 
 interface Hit {
   fileId: string;
@@ -364,6 +364,7 @@ interface User {
 export function Members() {
   const { me } = useApp();
   const toast = useToast();
+  const dialogs = useDialogs();
   const [tab, setTab] = useState<"members" | "teams" | "invites">("members");
   const [users, setUsers] = useState<User[]>([]);
   const [teams, setTeams] = useState<{ id: string; name: string; count: number; members: { id: string; name: string }[] }[]>([]);
@@ -409,19 +410,27 @@ export function Members() {
       toast((e as Error).message);
     }
   };
-  const newTeam = async () => {
-    const name = prompt("Team name");
-    if (!name) return;
-    await api.post("/admin/teams", { name });
-    await load();
-  };
-  const addToTeam = async (tid: string) => {
-    const who = prompt("Add who? (name or e-mail)");
-    const u = who && users.find((x) => x.email === who.trim().toLowerCase() || x.name.toLowerCase() === who.trim().toLowerCase());
-    if (!u) return who && toast("Nobody by that name or e-mail");
-    await api.put(`/admin/teams/${tid}/members/${u.id}`);
-    await load();
-  };
+  const newTeam = () =>
+    dialogs.ask({ title: "New team", sub: "A group you can share files and workspaces with.", label: "Name", ok: "Create", max: 80, validate: (n) => (teams.some((t) => t.name.toLowerCase() === n.toLowerCase()) ? "There is a team with that name." : null) }, async (name) => {
+      await api.post("/admin/teams", { name });
+      await load();
+      toast(`Team “${name}” created`);
+    });
+  const addToTeam = (t: (typeof teams)[number]) =>
+    dialogs.choose(
+      {
+        title: `Add to ${t.name}`,
+        label: "Person",
+        ok: "Add",
+        empty: "Pick someone.",
+        options: users.filter((u) => u.status === "active").map((u) => ({ value: u.id, label: `${u.name} · ${u.email}`, disabled: t.members.some((m) => m.id === u.id) })),
+      },
+      async (uid) => {
+        await api.put(`/admin/teams/${t.id}/members/${uid}`);
+        await load();
+        toast(`${users.find((u) => u.id === uid)?.name ?? "They"} joined ${t.name}`);
+      },
+    );
   return (
     <>
       <div className="mn-t">
@@ -533,7 +542,7 @@ export function Members() {
                         </td>
                         <td className="dimc">{t.members.map((m) => m.name).join(", ") || "No one yet"}</td>
                         <td style={{ textAlign: "right" }}>
-                          <button className="btn" onClick={() => addToTeam(t.id)}>
+                          <button className="btn" onClick={() => addToTeam(t)}>
                             Add person
                           </button>
                         </td>

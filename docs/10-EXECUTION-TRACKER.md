@@ -418,6 +418,48 @@ host; the Workspace is its first user. UI rows wait for WS-01b.
 | FTY-06 | Exports, search (`search.json` `type`), API v1 and `/extract` `type`, default export per type | Todo | S; depends on FTY-02 |
 | FTY-07 | Block *Expand* and *Make a … file* through the create-file callback with `type`, optional live block in place | Todo | M; depends on FTY-02, WS-01b |
 | FTY-08 | Workspace: typed New menu, type icons and column, search type filter, import picks the type, sample host passes `file.type` too | Todo | M; depends on WS-16, FTY-02, WS-01b |
+## Workspace UI and UX audit ([docs/43](43-WORKSPACE-AUDIT.md))
+
+Owner request 2026-11-29: "the Workspace has a lot of UI and UX issues; fix them." Steps, severity and files per row are in
+docs/43 §1; tests in `e2e/specs/ws-demo.spec.ts` (`-c demo.config.ts`, no Rust build). Things the prototype does not
+define are in docs/43 §3.
+
+| ID | Item | Status | Notes |
+|---|---|---|---|
+| WSUX-01 | P0: no browser prompt or confirm: in-app dialogs (Enter, Escape, focus trap, inline errors); Move to Trash with Undo | Done | Batch 1; owner P0 |
+| WSUX-02 | P0: context menus on files, folders, workspaces, sidebar items, empty space; ⋯, Shift+F10, long press | Done | Batch 1; owner request, no prototype frame yet (docs/43 §3) |
+| WSUX-03 | P0: ⌘K search results have no height | Todo | |
+| WSUX-04 | P1: phone file header hides the file name | Todo | 10b |
+| WSUX-05 | P1: phone Share button has no accessible name | Todo | |
+| WSUX-06 | P1: share dialog lets you demote or remove yourself | Todo | 5a |
+| WSUX-07 | P1: file More menu ignores Escape, outside clicks and arrows | Done | Batch 1 (the shared menu) |
+| WSUX-08 | P1: avatar contrast in dark mode (axe) | Todo | |
+| WSUX-09 | P1: phone Home does not match 10a | Todo | |
+| WSUX-10 | P1: spreadsheet files start with the sidebar open | Todo | 13c |
+| WSUX-11 | P1: dialogs re-focus their first field on every render | Done | Batch 1 |
+| WSUX-12 | P2: starred stars are not filled | Todo | |
+| WSUX-13 | P2: demo Settings › Backups shows the MySQL text | Todo | |
+| WSUX-14 | P2: demo marks every opened file as edited | Todo | |
+| WSUX-15 | P2: sidebar lacks New workspace and Templates | Todo | 3a |
+| WSUX-16 | P2: Home lacks the Sort menu | Todo | 3a |
+| WSUX-17 | P2: Home header lacks the notifications bell | Todo | 3a |
+| WSUX-18 | P2: sidebar is not an ARIA tree; open file's place not shown | Todo | 12 |
+| WSUX-19 | P2: G-then and S shortcuts missing | Todo | 12 |
+| WSUX-20 | P2: organisation switcher does nothing | Owner | docs/43 §3 |
+| WSUX-21 | P2: share dialog: Share button, avatar colours, inherited source | Todo | 5a |
+| WSUX-22 | P2: template dialog: place picker, template type | Todo | 3b |
+| WSUX-23 | P2: settings pages: icons, order, names; AI page | Todo | 9a; AI page in docs/43 §3 |
+| WSUX-24 | P2: phone Trash and Members actions off-screen | Todo | |
+| WSUX-25 | P3: settings page list on phone and at 200 % | Todo | |
+| WSUX-26 | P2: More menu exports per file type | Owner | Document formats only for non-documents (batch 1); typed exports need FTY-06 |
+| WSUX-27 | P2: spreadsheet file shows a "Spreadsheet" title row | Todo | 13c |
+| WSUX-28 | P3: invites tab wording, dates, counts | Todo | 8a |
+| WSUX-29 | P3: "Members create workspaces" line | Todo | |
+| WSUX-30 | P3: demo banner too tall on phones | Todo | |
+| WSUX-31 | P3: inbox items without a file link to # | Todo | |
+| WSUX-32 | P3: checklist wording | Todo | 3a |
+| WSUX-33 | P3: Favourites hint vs order | Todo | |
+
 ## Board audit fixes ([docs/41](41-BOARD-AUDIT.md))
 
 Owner request 2026-11-28: the whiteboard and diagram block has many issues; audit it and opencanvas.studio. BRD-05..16 are bug fixes with no new UI; BRD-17..22 wait for an approved prototype (ADR-011).
