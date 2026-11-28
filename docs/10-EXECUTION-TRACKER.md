@@ -459,6 +459,9 @@ define are in docs/43 §3.
 | WSUX-25 | P3: settings page list on phone and at 200 % | Done | Batch 4 |
 | WSUX-26 | P2: More menu exports per file type | Owner | Document formats only for non-documents (batch 1); typed exports need FTY-06 |
 | WSUX-27 | P2: spreadsheet file shows a "Spreadsheet" title row | Done | Batch 5; 13c |
+| WSUX-28 | Sidebar collapse button on every page (Hide in the sidebar header, Show at the top left, ⌘\\ as before) | Done | ws-demo e2e |
+| WSUX-29 | Whiteboard files also open with the sidebar collapsed, like spreadsheets | Done | ws-demo e2e |
+| WSUX-30 | A two-finger sideways swipe on a board inside the Workspace no longer turns into browser Back (overscroll-behavior on the Workspace page and the board) | Done | ws-demo e2e checks the page style; verify on a Mac trackpad |
 | WSUX-28 | P3: invites tab wording, dates, counts | Done | Batch 4; 8a |
 | WSUX-29 | P3: "Members create workspaces" line | Done | Batch 4 |
 | WSUX-30 | P3: demo banner too tall on phones | Done | Batch 4 |

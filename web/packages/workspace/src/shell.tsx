@@ -5,10 +5,7 @@
 // list, the typed New menu (13a, 13j) and the templates dialog (3b).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import {
-  Bell, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, X, Clock, Folder, FolderPlus, Home, LayoutGrid, LayoutTemplate, List, Lock, LogOut,
-  Menu, MoreHorizontal, Plus, Search, Settings2, Star, Trash2, Upload, User, Users,
-} from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Clock, Folder, FolderPlus, Home, LayoutGrid, LayoutTemplate, List, Lock, LogOut, Menu, MoreHorizontal, PanelLeftClose, Plus, Search, Settings2, Star, Trash2, Upload, User, Users, X } from "lucide-react";
 import { ago, api, typeOf, TYPES, type Card, type FileType, type Me, type Space } from "./api";
 import { go, link, onLink, signOutTo } from "./router";
 import { destinations, useActions } from "./actions";
@@ -370,7 +367,7 @@ function treeKeys(e: React.KeyboardEvent<HTMLDivElement>, toggle: (ws: string, o
   }
 }
 
-export function Sidebar({ path, onNavigate }: { path: string; onNavigate?: () => void }) {
+export function Sidebar({ path, onNavigate, onCollapse }: { path: string; onNavigate?: () => void; onCollapse?: () => void }) {
   const { me, spaces, favourites, openSearch, here: hereFile, openTemplates, reload } = useApp();
   const dialogs = useDialogs();
   const toast = useToast();
@@ -409,6 +406,11 @@ export function Sidebar({ path, onNavigate }: { path: string; onNavigate?: () =>
           <b>{me.org.name}</b>
           <ChevronsUpDown size={14} />
         </div>
+        {onCollapse ? (
+          <button className="btn ic sb-collapse hide-s" aria-label="Hide the sidebar" title="Hide the sidebar (⌘\\)" onClick={onCollapse}>
+            <PanelLeftClose size={16} />
+          </button>
+        ) : null}
         <button className="sbs" onClick={openSearch}>
           <Search size={14} />
           Search

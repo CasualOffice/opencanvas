@@ -354,6 +354,8 @@ test("WSUX-14: opening a file does not mark it as edited", async ({ page }) => {
   await expect(card).toContainText("Ravi");
   await card.locator("a.card-a").click();
   await expect(page.locator(".file-page .cv-t .cname")).toHaveText("Launch plan board");
+  // A whiteboard opens with the sidebar collapsed (WSUX-10); bring it back to go Home.
+  await page.getByRole("button", { name: "Show or hide the sidebar" }).click();
   await page.locator(".sb").getByRole("link", { name: "Home" }).click();
   await expect(page.locator(".cg .card").filter({ hasText: "Launch plan board" })).toContainText("Ravi");
 });
@@ -420,6 +422,7 @@ test("WSUX-18: the sidebar is an ARIA tree with arrow keys, and shows the open f
   await expect(tree.getByRole("treeitem", { name: "Welcome" })).toBeFocused();
   await page.goto(`${BASE}/workspace-demo/#/c/c_board`);
   await expect(page.locator(".file-page .cv-t .cname")).toHaveText("Launch plan board");
+  await page.getByRole("button", { name: "Show or hide the sidebar" }).click();
   await expect(tree.getByRole("treeitem", { name: "Design" })).toHaveAttribute("aria-current", "location");
 });
 
@@ -557,4 +560,18 @@ test("WSUX-28..32: wording: invites, the members-create line, the demo banner, i
   await ph.goto(`${BASE}/workspace-demo/#/`);
   expect((await ph.getByRole("region", { name: "Demo" }).boundingBox())!.height).toBeLessThan(52);
   await ctx.close();
+});
+
+test("the sidebar collapses and opens from any page, and whiteboard files open with it collapsed", async ({ page }) => {
+  await open(page);
+  await expect(page.locator(".sb")).toBeVisible();
+  await page.getByRole("button", { name: "Hide the sidebar" }).click();
+  await expect(page.locator(".sb")).toBeHidden();
+  await page.getByRole("button", { name: "Show the sidebar" }).click();
+  await expect(page.locator(".sb")).toBeVisible();
+  await page.getByText("Launch plan board").first().click();
+  await expect(page.locator(".file-page")).toBeVisible();
+  await expect(page.locator(".sb")).toBeHidden();
+  // A sideways swipe cannot become browser Back: the page refuses horizontal overscroll.
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorX)).toBe("none");
 });

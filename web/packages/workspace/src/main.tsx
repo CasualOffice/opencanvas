@@ -9,6 +9,7 @@ import "@fontsource/geist/600.css";
 import "@fontsource/geist/700.css";
 import "./proto.css";
 import "./app.css";
+import { PanelLeftOpen } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, ApiError, DEMO, installFake, type Card, type Me, type Space } from "./api";
@@ -28,13 +29,13 @@ function Shell({ me, path, onSignedOut }: { me: Me; path: string; onSignedOut: (
   const [newAt, setNewAt] = useState<{ workspaceId: string; folderId?: string | null } | null>(null);
   const [tplAt, setTplAt] = useState<{ workspaceId: string; folderId?: string | null } | null>(null);
   const [sbHidden, setSbHidden] = useState(false);
-  // WSUX-10 (13c): a spreadsheet opens with the sidebar collapsed; leaving it puts it back.
+  // WSUX-10 (13c, 13d): spreadsheet and whiteboard files open with the sidebar collapsed; leaving puts it back.
   const autoHid = useRef<{ id: string; prev: boolean } | null>(null);
   const gAt = useRef(0);
   const [here, setHere] = useState<{ workspaceId: string; folderId: string | null } | null>(null);
   const onFileType = useCallback((id: string, type: string, place?: { workspaceId: string; folderId: string | null }) => {
     if (place) setHere(place);
-    if (type !== "spreadsheet" || autoHid.current?.id === id) return;
+    if ((type !== "spreadsheet" && type !== "whiteboard") || autoHid.current?.id === id) return;
     setSbHidden((prev) => ((autoHid.current = { id, prev }), true));
   }, []);
   useEffect(() => {
@@ -127,7 +128,12 @@ function Shell({ me, path, onSignedOut }: { me: Me; path: string; onSignedOut: (
     <AppCtx.Provider value={data}>
       <div className={`ws app ${sbHidden ? "sb-hidden" : ""} ${file ? "on-file" : ""}`}>
         {!file && <PhoneTop onMenu={() => setSheet(true)} />}
-        <Sidebar path={path} />
+        <Sidebar path={path} onCollapse={() => setSbHidden(true)} />
+        {sbHidden && !file ? (
+          <button className="btn ic sb-open hide-s" aria-label="Show the sidebar" title="Show the sidebar (⌘\\)" onClick={() => setSbHidden(false)}>
+            <PanelLeftOpen size={16} />
+          </button>
+        ) : null}
         <main className="mn" id="main">
           {main}
         </main>

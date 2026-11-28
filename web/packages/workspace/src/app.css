@@ -204,3 +204,11 @@ button.nv{border:0;background:none;width:100%;text-align:left;color:inherit;curs
 
 }
 @media (max-width:22em){.tbl .btn-l{display:none}}
+
+/* Two-finger sideways swipes on a board (in the editor iframe) must never chain to the page and
+   turn into browser Back. */
+html,body{overscroll-behavior-x:none}
+.file-page,.file-page iframe{overscroll-behavior:none}
+.sb-top{position:relative}
+.sb-collapse{position:absolute;top:.625rem;right:.5rem}
+.sb-open{position:fixed;top:.5rem;left:.5rem;z-index:30}

@@ -21,6 +21,7 @@ ${ICON_REM}
 .ocbd-svg{display:block;width:100%;height:27.5rem;touch-action:none;user-select:none;-webkit-user-select:none}
 .ocbd-dot{fill:var(--fg-4);opacity:.45}
 .ocbd-svg text{font-family:var(--font)}
+.ocbd{overscroll-behavior:none}
 .ocbd-dock{position:absolute;left:.75rem;right:.75rem;bottom:.75rem;display:flex;align-items:flex-end;justify-content:space-between;gap:.5rem;z-index:2;pointer-events:none}
 .ocbd-dock>*{pointer-events:auto}
 .ocbd-tool{display:flex;gap:.125rem;padding:.25rem;border-radius:.75rem;background:var(--pop);box-shadow:var(--sh-pop);flex:none}
