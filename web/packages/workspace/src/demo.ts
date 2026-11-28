@@ -230,6 +230,14 @@ export function demoApi() {
       const f = get(c!);
       if (typeof b?.name === "string" && b.name.trim()) f.name = b.name.trim().slice(0, 200);
       if (typeof b?.isTemplate === "boolean") f.isTemplate = b.isTemplate;
+      // Move: a folder id, or "" for the workspace's top level (WSUX-02).
+      if (typeof b?.workspaceId === "string" || typeof b?.folderId === "string") {
+        const ws = b.workspaceId ?? f.workspaceId;
+        if (!space(ws)) fail(404, "That workspace doesn't exist.", "NOT_FOUND");
+        if (b.folderId && folder(b.folderId)?.workspaceId !== ws) fail(404, "That folder doesn't exist.", "NOT_FOUND");
+        f.workspaceId = ws;
+        f.folderId = b.folderId || null;
+      }
     }],
     ["DELETE", /^\/canvases\/([\w-]+)$/, ([, c]) => void (get(c!).deletedAt = Date.now())],
     ["POST", /^\/canvases\/([\w-]+)\/duplicate$/, ([, c]) => {
@@ -272,6 +280,19 @@ export function demoApi() {
       const f = { id: id("f_"), workspaceId: b.workspaceId, parentId: b.parentId ?? null, name: String(b.name).slice(0, 120) };
       st.folders.push(f);
       return { id: f.id };
+    }],
+    ["PATCH", /^\/folders\/([\w-]+)$/, ([, i], b) => {
+      const f = folder(i!) ?? fail(404, "That folder doesn't exist.", "NOT_FOUND");
+      if (typeof b?.name === "string" && b.name.trim()) f.name = b.name.trim().slice(0, 120);
+      if (typeof b?.parentId === "string") {
+        for (let c: string | null = b.parentId || null; c; c = folder(c)?.parentId ?? null) if (c === f.id) fail(400, "A folder can't go inside itself.", "CYCLE");
+        f.parentId = b.parentId || null;
+      }
+    }],
+    ["DELETE", /^\/folders\/([\w-]+)$/, ([, i]) => void ((folder(i!) ?? fail(404, "That folder doesn't exist.", "NOT_FOUND")).deletedAt = Date.now())],
+    ["PATCH", /^\/workspaces\/([\w-]+)$/, ([, w], b) => {
+      const s = space(w!) ?? fail(404, "That workspace doesn't exist.", "NOT_FOUND");
+      if (typeof b?.name === "string" && b.name.trim()) s.name = b.name.trim().slice(0, 80);
     }],
     ["POST", /^\/workspaces\/([\w-]+)\/join$/, ([, w]) => void space(w!)?.members.push(ME.id)],
     ["GET", /^\/search$/, (_, __, q) => search(q)],

@@ -13,11 +13,11 @@ import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, ApiError, DEMO, installFake, type Card, type Me, type Space } from "./api";
 import { InviteSignup, LinkVisit, Reset, Setup, SignIn } from "./auth";
-import { FilePage, VisitorPage } from "./file";
+import { FilePage, ShareDialog, VisitorPage } from "./file";
 import { Inbox, Members, MePage, SearchDialog, SettingsPage, TrashPage } from "./pages";
 import { go, usePath } from "./router";
 import { AppCtx, Browse, defaultPlace, Dock, NewMenu, PhoneTop, Sidebar, TemplateDialog, type AppData } from "./shell";
-import { ToastHost } from "./ui";
+import { DialogHost, MenuHost, ToastHost } from "./ui";
 
 type Boot = { kind: "loading" } | { kind: "setup"; codeRequired: boolean; publicUrl: string | null } | { kind: "signin" } | { kind: "in"; me: Me };
 
@@ -29,6 +29,7 @@ function Shell({ me, path, onSignedOut }: { me: Me; path: string; onSignedOut: (
   const [tplAt, setTplAt] = useState<{ workspaceId: string; folderId?: string | null } | null>(null);
   const [sbHidden, setSbHidden] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [shareOf, setShareOf] = useState<Card | null>(null);
   const reload = useCallback(async () => {
     try {
       const [h, m] = await Promise.all([api.get<{ workspaces: Space[]; recent: Card[]; favourites: number }>("/home"), api.get<Me>("/me")]);
@@ -74,7 +75,7 @@ function Shell({ me, path, onSignedOut }: { me: Me; path: string; onSignedOut: (
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [home.spaces, path]);
-  const data: AppData = { me: meNow, spaces: home.spaces, recent: home.recent, favourites: home.favourites, reload, openSearch: () => setSearch(true), openNew };
+  const data: AppData = { me: meNow, spaces: home.spaces, recent: home.recent, favourites: home.favourites, reload, openSearch: () => setSearch(true), openNew, openTemplates: setTplAt, openShare: setShareOf };
   const file = path.match(/^\/c\/([\w-]+)/)?.[1];
   let main: React.ReactNode;
   if (file) main = <FilePage id={file} onToggleSidebar={() => setSbHidden((h) => !h)} />;
@@ -100,6 +101,7 @@ function Shell({ me, path, onSignedOut }: { me: Me; path: string; onSignedOut: (
         )}
         {tplAt && <TemplateDialog place={tplAt} onClose={() => setTplAt(null)} />}
         {search && <SearchDialog onClose={() => setSearch(false)} />}
+        {shareOf && <ShareDialog file={shareOf} onClose={() => (setShareOf(null), void reload())} />}
         {sheet && (
           <div className="mask app-mask phone-sheet" onMouseDown={(e) => e.target === e.currentTarget && setSheet(false)}>
             <div className="sheet-side" role="dialog" aria-label="Workspaces">
@@ -162,6 +164,8 @@ const render = () =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <ToastHost>
+        <DialogHost>
+        <MenuHost>
         {DEMO ? (
           <div className="demo-wrap">
             <DemoBanner />
@@ -170,6 +174,8 @@ const render = () =>
         ) : (
           <App />
         )}
+        </MenuHost>
+        </DialogHost>
       </ToastHost>
     </StrictMode>,
   );
