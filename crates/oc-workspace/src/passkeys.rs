@@ -948,6 +948,23 @@ mod flow_tests {
 
     const ORIGIN: &str = "http://localhost";
 
+    /// SQLite, or a new MySQL/MariaDB database with `WS_TEST_MYSQL_URL` (as in tests/flows.rs).
+    async fn test_config(dir: &std::path::Path) -> crate::config::WsConfig {
+        let mut cfg = crate::config::WsConfig::for_tests(dir);
+        if let Ok(url) = std::env::var("WS_TEST_MYSQL_URL") {
+            sqlx::any::install_default_drivers();
+            let name = format!("ws_t_{}", crate::util::id("").to_lowercase());
+            let admin = sqlx::AnyPool::connect(&url).await.unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
+                .execute(&admin)
+                .await
+                .unwrap();
+            admin.close().await;
+            cfg.database_url = format!("{}/{name}", url.rsplit_once('/').unwrap().0);
+        }
+        cfg
+    }
+
     async fn call(
         app: &axum::Router,
         method: &str,
@@ -990,7 +1007,7 @@ mod flow_tests {
     async fn add_a_passkey_and_sign_in_with_it() {
         let dir = std::env::temp_dir().join(format!("ws-pk-{}", crate::util::token(6)));
         let ws = crate::WsState::new(
-            crate::config::WsConfig::for_tests(&dir),
+            test_config(&dir).await,
             crate::secrets::Secrets::for_tests(),
         )
         .await
@@ -1101,7 +1118,7 @@ mod flow_tests {
     async fn rs256_and_eddsa_passkeys_register_and_sign_in() {
         let dir = std::env::temp_dir().join(format!("ws-pk-{}", crate::util::token(6)));
         let ws = crate::WsState::new(
-            crate::config::WsConfig::for_tests(&dir),
+            test_config(&dir).await,
             crate::secrets::Secrets::for_tests(),
         )
         .await
