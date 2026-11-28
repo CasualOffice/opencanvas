@@ -9,3 +9,7 @@ dist-demo
 .env
 .claude/
 __pycache__/
+
+# Research notes and reports (local)
+research_notes/
+reports/

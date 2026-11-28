@@ -377,6 +377,11 @@ ADR-085 Proposed. Sizes: S ≤ 2 days, M ≤ 1 week, L ≤ 3 weeks. Every UI row
 
 | ID | Item | Status | Notes |
 |---|---|---|---|
+| ML-01 | Intelligence plan and ADR-086 (docs/44): light, configurable, local ML first | Review | Owner approval needed, including docs/44 §4 derived data |
+| ML-02 | Phase 1: MCP to spec 2026-07-28 (error code, cache hints, confirm-before-write, step-up scope for automation saves, untrusted-content marking) | Todo | docs/44 §5 |
+| ML-03 | Phase 2: deterministic features (shapes, sketch-to-diagram, ELK layout, import cleaning, outliers, forecasting, Flash Fill, chart suggestions, unlinked mentions, near-duplicates, language detection, regex PII) | Todo | needs prototypes for new UI (ADR-011) |
+| ML-04 | Phase 3: `[ml]` config, model manifest, lazy download, embedding backbone (search, related, link ranking, auto-tags, topic labels) | Todo | opt-in |
+| ML-05 | Phase 4: OCR, alt-text, speech-to-text sidecar, generative features through the configured endpoint | Todo | opt-in |
 | WS-01 | Prototype, ADR-085 and this plan approved by the owner | Done | Draft: docs/40, ADR-085, docs/prototypes/workspace/workspace.html; awaiting the owner; S |
 | WS-25 | Workspace benchmark on the user base: sign-in, home, search and launch latency and memory at rest with many users, workspaces and canvases; a large-room canvas (550, up to 1,000) through the Workspace; published with the hardware and load mix | Todo | M; owner decision 2026-11-28 |
 | WS-01b | Prototype frames 13a–13j for typed files (owner decision 8): New menu with types, typed icons in Home, search and trash, spreadsheet, whiteboard and database files full screen, phone versions, a sheet block in a document versus a spreadsheet file | Done | Approved by the owner 2026-11-28 (frames 13a–13j in docs/prototypes/workspace/workspace.html §13); UI follow-ups pending from the owner; S |
