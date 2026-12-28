@@ -349,7 +349,7 @@ export function demoApi() {
     ["GET", /^\/admin\/settings$/, () => ({ settings: structuredClone(st.settings), locked: { publicUrl: false, publicLinksAllowed: false, publicLinksMaxRole: false } })],
     // Settings › Save says "Demo: not saved" (pages.tsx); the organisation keeps its settings.
     ["PUT", /^\/admin\/settings$/, () => ({})],
-    ["GET", /^\/admin\/about$/, () => ({ version: "0.4.4", license: "Apache-2.0", database: "In this browser (demo)", storage: "Nothing is stored", canvases: live().length, users: st.users.length })],
+    ["GET", /^\/admin\/about$/, () => ({ version: "0.4.5", license: "Apache-2.0", database: "In this browser (demo)", storage: "Nothing is stored", canvases: live().length, users: st.users.length })],
     ["GET", /^\/admin\/backups$/, () => ({ backups: [], dir: "backups/", last: null, next: null, database: "sqlite" })],
     ["POST", /^\/admin\/backups$/, () => fail(400, "Demo: backups need a server")],
   ];

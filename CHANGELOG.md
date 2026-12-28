@@ -7,6 +7,11 @@ each change are in the integration log of [the tracker](docs/10-EXECUTION-TRACKE
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-28
+
+The pad with a mouse: pages use the full width, right click opens the block menu, and typing no longer
+replaces blocks or links. Plus the live Workspace demo and a preview of plugins (off by default).
+
 ### OpenCanvas Workspace
 
 - **Try the Workspace in your browser.** The website has a live Workspace demo at
@@ -22,9 +27,22 @@ each change are in the integration log of [the tracker](docs/10-EXECUTION-TRACKE
 
 ### Editor
 
+- The "/" menu works with a mouse again: a left click picks a block when "/" is typed on the
+  last line (it closed the menu instead), a category's blocks stay open while the pointer moves to
+  them, a right click picks an option ("@" list too), and "Browse all blocks" sits in the menu (INS-02).
+- Pages use the full width of the window by default. Turn *Full width* off in the ⋯ menu for the
+  narrow page; that choice is remembered (UX-10).
+- Typing right after creating a database or whiteboard no longer replaces it (UX-01).
+- Right click on a text block opens its menu; Shift + right click gives the browser's. *Turn into*
+  folds, so Delete is in sight on a laptop screen (UX-04, UX-05).
+- New columns start in the first column; the formatting toolbar no longer shows up without selected
+  text; the table handle no longer covers the line above; and smaller fixes (UX-02..09).
+- Space on a selected canvas link, pressed while the page is still loading, no longer deletes the link
+  (LINK-Q1).
 - The editor's `#demo` takes `app=` (a typed sample file in app mode), `new=1` (an empty file of
   that type), `chrome=host` (no top bar, as `[host.editor] chrome = "host"`) and `name=`.
-### Plugins (v0.5, ADR-083)
+
+### Plugins (preview for v0.5, ADR-083)
 
 - Plugin packages: `.ocplugin` zips with a `plugin.json` that names every file with its sha384 and
   what the plugin adds (blocks, database views, commands, importers, exporters, automation actions,
@@ -916,7 +934,8 @@ SLA. Release notes, known limitations, backup and recovery:
 - HTML export is sanitised and served with a sandbox CSP; imported HTML drops scripts, event
   handlers and `javascript:` links.
 
-[Unreleased]: https://github.com/CasualOffice/opencanvas/compare/v0.4.4...HEAD
+[Unreleased]: https://github.com/CasualOffice/opencanvas/compare/v0.4.5...HEAD
+[0.4.5]: https://github.com/CasualOffice/opencanvas/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/CasualOffice/opencanvas/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/CasualOffice/opencanvas/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/CasualOffice/opencanvas/compare/v0.4.1...v0.4.2

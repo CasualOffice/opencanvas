@@ -2010,7 +2010,7 @@ dependencies = [
 
 [[package]]
 name = "oc-bench"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "anyhow",
  "axum",
@@ -2029,7 +2029,7 @@ dependencies = [
 
 [[package]]
 name = "oc-formula"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "proptest",
  "serde_json",
@@ -2037,7 +2037,7 @@ dependencies = [
 
 [[package]]
 name = "oc-model"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -2061,7 +2061,7 @@ dependencies = [
 
 [[package]]
 name = "oc-plugin"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -2076,7 +2076,7 @@ dependencies = [
 
 [[package]]
 name = "oc-server"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -2121,7 +2121,7 @@ dependencies = [
 
 [[package]]
 name = "oc-sheet"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "casual-calc-eval",
  "casual-calc-formula",
@@ -2134,7 +2134,7 @@ dependencies = [
 
 [[package]]
 name = "oc-workspace"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -2182,7 +2182,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "opencanvas-client"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "axum",
  "futures",
