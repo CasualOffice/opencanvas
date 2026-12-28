@@ -288,7 +288,8 @@ function statusLook(save: SaveState): { cls: string; icon: string; label: string
     case "saved":
       return { cls: "ok", icon: "circle-check", label: "Saved" };
     case "temporary":
-      return { cls: "", icon: "clock", label: "Not saved · temporary" };
+      // The pill by the title says "Temporary": once is enough (UX-11).
+      return { cls: "", icon: "info", label: "Not saved" };
     case "demo":
       return { cls: "", icon: "clock", label: "Demo · not saved" };
   }

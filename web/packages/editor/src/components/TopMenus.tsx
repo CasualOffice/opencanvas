@@ -23,7 +23,7 @@ export default function TopMenus({ kind, anchor, close, bar, shown }: { kind: "s
   );
   return (
     <>
-        {kind === "status" && !offlineLook(ov) ? <StatusPopover anchor={anchor} save={bar.save} hostName={bar.hostName} onClose={close} onHistory={bar.onHistory} onRetry={bar.onRetry} /> : null}
+        {kind === "status" && !offlineLook(ov) ? <StatusPopover anchor={anchor} temporaryNote={bar.temporaryTitle} save={bar.save} hostName={bar.hostName} onClose={close} onHistory={bar.onHistory} onRetry={bar.onRetry} /> : null}
         {kind === "people" ? (
           <Popover anchor={anchor} onClose={close} title="People here" alignRight>
             {bar.peers.map((p) => (
@@ -225,7 +225,7 @@ export default function TopMenus({ kind, anchor, close, bar, shown }: { kind: "s
   );
 }
 
-function StatusPopover({ anchor, save, hostName, onClose, onHistory, onRetry }: { anchor: Anchor; save: SaveState; hostName: string; onClose(): void; onHistory?: () => void; onRetry(): void }) {
+export function StatusPopover({ anchor, save, hostName, temporaryNote, onClose, onHistory, onRetry }: { anchor: Anchor; temporaryNote?: string; save: SaveState; hostName: string; onClose(): void; onHistory?: () => void; onRetry(): void }) {
   useTick(10000);
   const ok = save.kind === "saved" || save.kind === "saving" || save.kind === "unsaved" || save.kind === "connecting";
   const paused = save.kind === "paused";
@@ -241,6 +241,8 @@ function StatusPopover({ anchor, save, hostName, onClose, onHistory, onRetry }: 
             ? `Your access ended. Reconnect to keep editing; your changes are kept on this page.`
           : save.kind === "readonly"
             ? `You can view this canvas. ${hostName} saves the changes others make.`
+          : save.kind === "temporary"
+            ? `${temporaryNote ?? "Not saved anywhere."} Download a copy to keep it.`
           : save.kind === "demo"
             ? "This demo runs in this tab only. Nothing is saved: a reload starts it again."
             : paused
@@ -256,7 +258,7 @@ function StatusPopover({ anchor, save, hostName, onClose, onHistory, onRetry }: 
             <Ic name={ok ? "circle-check" : bad ? "triangle-alert" : save.kind === "readonly" ? "eye" : "cloud-off"} />
           </span>
           <div>
-            <b style={{ fontWeight: 600, fontSize: ".8438rem" }}>{ok ? "Autosave is on" : save.kind === "readonly" ? "View only" : save.kind === "demo" ? "Demo canvas" : paused ? "Autosave paused" : "Saving paused"}</b>
+            <b style={{ fontWeight: 600, fontSize: ".8438rem" }}>{ok ? "Autosave is on" : save.kind === "readonly" ? "View only" : save.kind === "temporary" ? "Temporary canvas" : save.kind === "demo" ? "Demo canvas" : paused ? "Autosave paused" : "Saving paused"}</b>
             <p style={{ margin: "2px 0 0", fontSize: ".8125rem", color: "var(--fg-2)", lineHeight: 1.5 }}>{msg}</p>
             {save.kind === "saved" && save.version ? (
               <p style={{ margin: ".375rem 0 0", fontSize: ".75rem", color: "var(--fg-3)", fontFamily: "var(--mono)" }}>Version {save.version}</p>

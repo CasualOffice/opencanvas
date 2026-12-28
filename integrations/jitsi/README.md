@@ -138,7 +138,7 @@ prosody, jicofo, jvb) with only the plugin file and the `.env` lines above, and 
 
 - Prosody loads the module on the MUC component; `config.js` gets `etherpad_base`.
 - Each person gets their own token; both open the same canvas from **Shared document**.
-- The canvas opens blank (no template picker, no host name), says "Not saved · temporary".
+- The canvas opens blank (no template picker, no host name), says "Temporary" and "Not saved".
 - Text typed by one person appears for the other, both ways.
 - A reload rejoins the same canvas with a fresh `jti`.
 - When the meeting ends Prosody calls `DELETE …/session` (200) and OpenCanvas deletes the canvas:

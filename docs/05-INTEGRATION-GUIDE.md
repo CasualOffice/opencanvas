@@ -1512,7 +1512,7 @@ storage = "ephemeral"          # default "host"
 - **No load and no save.** The room starts blank, or from `template`, applied once by the server
   (people joining together never get it twice); no
   `GET`/`PUT /files/{id}`, no commit outbox. The editor gets `session.storage = "ephemeral"` and
-  the save status `{"t": "temporary"}`. The editor shows "Not saved · temporary", skips the
+  the save status `{"t": "temporary"}`. The editor shows a "Temporary" label and "Not saved", skips the
   template picker and shows no host name. The commit API answers `clean`.
 - `template` ids: the 40 built-in templates (`meeting`, `standup`, `retro`, `oneonone`,
   `brainstorm`, `allhands`, …). An unknown id stops the server at startup and lists the valid ones.

@@ -27,6 +27,9 @@ replaces blocks or links. Plus the live Workspace demo and a preview of plugins 
 
 ### Editor
 
+- Temporary canvases: the header says "Temporary" once, with "Not saved" as the save status. Clicking
+  the status no longer claims that every change saves on its own: it says the canvas is not saved
+  anywhere and to download a copy (UX-11).
 - The "/" menu works with a mouse again: a left click picks a block when "/" is typed on the
   last line (it closed the menu instead), a category's blocks stay open while the pointer moves to
   them, a right click picks an option ("@" list too), and "Browse all blocks" sits in the menu (INS-02).
