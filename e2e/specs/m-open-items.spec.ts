@@ -112,7 +112,7 @@ test("one undo stack: ⌘Z steps back through a cell edit, a board move and typi
   const settle = () => page.waitForTimeout(700); // past the 500 ms capture window
 
   // 1. Typing.
-  await para.click();
+  await para.click({ position: { x: 20, y: 12 } }); // the first word: the middle is a commented phrase
   await page.keyboard.press("End");
   await page.keyboard.type(" plus typing");
   await expect(para).toContainText("plus typing");
@@ -137,7 +137,7 @@ test("one undo stack: ⌘Z steps back through a cell edit, a board move and typi
   await settle();
 
   // ⌘Z in the text: cell, then board, then typing.
-  await para.click();
+  await para.click({ position: { x: 20, y: 12 } }); // the first word: the middle is a commented phrase
   await page.keyboard.press("ControlOrMeta+z");
   await expect(pts).toHaveValue(before);
   await expect(para).toContainText("plus typing");

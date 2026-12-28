@@ -51,7 +51,7 @@ test("links: ⌘K adds one, clicking it offers open / edit / remove", async ({ p
 
 test("block menu from the keyboard: ⌘/ opens it, arrows move, Escape returns to the text", async ({ page }) => {
   await demo(page);
-  await para(page).click();
+  await para(page).click({ position: { x: 20, y: 12 } }); // the first word: the middle is a commented phrase
   await page.keyboard.press("ControlOrMeta+/");
   await expect(page.getByRole("menu", { name: "Block" })).toBeVisible();
   await expect.poll(() => focused(page)).toMatchObject({ role: "menuitem", text: "Turn intoText" });
@@ -145,7 +145,7 @@ test("undo covers the header too: a colour change is one ⌘Z away", async ({ pa
   await page.getByRole("dialog", { name: "Icon" }).getByRole("button", { name: "Green" }).click();
   await expect(icon).toHaveClass(/tone-green/);
   await page.keyboard.press("Escape");
-  await para(page).click();
+  await para(page).click({ position: { x: 20, y: 12 } }); // the first word: the middle is a commented phrase
   await page.keyboard.press("ControlOrMeta+z");
   await expect(icon).toHaveClass(/tone-blue/);
 });
