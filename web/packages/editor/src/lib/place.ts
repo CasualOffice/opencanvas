@@ -27,3 +27,15 @@ export function placePopover(
   left = Math.max(edge, Math.min(left, shell.width - size.width - edge));
   return { left, top, maxHeight };
 }
+
+/**
+ * Is the pointer on its way from `from` to the flyout `box`? True when `at` lies in the triangle
+ * between `from` and the flyout's near edge: rows crossed on that path must not take the flyout
+ * away (INS-02).
+ */
+export function headingTo(from: { x: number; y: number }, at: { x: number; y: number }, box: { left: number; right: number; top: number; bottom: number }): boolean {
+  const edge = box.left >= from.x ? box.left : box.right;
+  const t = (at.x - from.x) / (edge - from.x);
+  if (!(t > 0 && t <= 1)) return false;
+  return at.y >= from.y + (box.top - from.y) * t && at.y <= from.y + (box.bottom - from.y) * t;
+}

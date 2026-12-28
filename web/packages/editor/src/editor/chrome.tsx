@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Popover } from "../components/overlay";
 import { ColorPicker } from "./pickers";
 import { useEditorState, type Editor } from "@tiptap/react";
+import { NodeRangeSelection } from "@tiptap/extension-node-range";
 import { BubbleMenu } from "@tiptap/react/menus";
 import DragHandle from "@tiptap/extension-drag-handle-react";
 import { offset, type Middleware } from "@floating-ui/dom";
@@ -91,7 +92,21 @@ export function Gutter({ editor }: { editor: Editor }) {
 
 // ---------- floating selection toolbar ----------
 
+/** The toolbar's plugin key: a transaction with this meta set to "hide" hides it. */
+const FTB = "ocFtb";
+
 export function SelectionToolbar({ editor, role, onComment }: { editor: Editor; role: Role; onComment(id: string): void }) {
+  // Focus went elsewhere (the comment box, a menu): the plugin skips the blur that follows a press
+  // on the toolbar itself, so it stayed over the text (UX-03).
+  useEffect(() => {
+    const off = () =>
+      window.setTimeout(() => {
+        if (editor.isDestroyed || editor.isFocused || document.activeElement?.closest(".ftb")) return;
+        editor.view.dispatch(editor.state.tr.setMeta(FTB, "hide"));
+      }, 0);
+    editor.on("blur", off);
+    return () => void editor.off("blur", off);
+  }, [editor]);
   const st = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -121,10 +136,13 @@ export function SelectionToolbar({ editor, role, onComment }: { editor: Editor; 
     <BubbleMenu
       editor={editor}
       className="ftb"
+      pluginKey={FTB}
       updateDelay={0}
       options={{ placement: "top", offset: 8, flip: true }}
       shouldShow={({ editor: e, state, from, to }) => {
         if (from === to || state.selection instanceof NodeSelection) return false;
+        // Whole blocks picked up by the grip (drag, menu): no text is selected (UX-03).
+        if (state.selection instanceof NodeRangeSelection) return false;
         if (!e.isFocused || linkOpen || aiUiStore.get()) return false;
         const $f = state.selection.$from;
         if ($f.parent.type.spec.code) return false;
@@ -142,7 +160,7 @@ export function SelectionToolbar({ editor, role, onComment }: { editor: Editor; 
                 const p = $f.before(1);
                 const node = editor.state.doc.nodeAt(p);
                 const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                if (node) blockMenuStore.set({ pos: p, node, rect: { left: r.left, right: r.right, top: r.top, bottom: r.bottom } });
+                if (node) blockMenuStore.set({ pos: p, node, rect: { left: r.left, right: r.right, top: r.top, bottom: r.bottom }, turn: true });
               }}
             >
               Turn into

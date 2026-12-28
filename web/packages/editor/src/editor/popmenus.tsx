@@ -8,7 +8,7 @@ import type { Editor } from "@tiptap/react";
 import { Ic } from "../icons";
 import { bookmarkNode, hostOf, resolveEmbed } from "../lib/embeds";
 import { markPending } from "../lib/unfurl";
-import { Popover } from "../components/overlay";
+import { Popover, useShell } from "../components/overlay";
 import { insertRef } from "../live/state";
 import { readableOn } from "../lib/color";
 import { dismissSuggest, type SuggestState } from "./suggest";
@@ -16,6 +16,7 @@ import { initialsOf, pasteStore, type PasteOffer } from "./CanvasEditor";
 
 export function MentionMenu({ s }: { s: SuggestState }) {
   const listRef = useRef<HTMLDivElement>(null);
+  const { compact } = useShell();
   useEffect(() => {
     listRef.current?.querySelector(".mi.on")?.scrollIntoView({ block: "nearest" });
   }, [s.sel]);
@@ -39,7 +40,7 @@ export function MentionMenu({ s }: { s: SuggestState }) {
           return (
             <span key={u.id} style={{ display: "contents" }}>
               {head}
-              <button className={"mi" + (i === s.sel ? " on" : "") + (u.dup ? " dup" : "")} onClick={() => s.pick(u)}>
+              <button className={"mi" + (i === s.sel ? " on" : "") + (u.dup ? " dup" : "")} onClick={() => s.pick(u)} onContextMenu={compact ? undefined : (e) => (e.preventDefault(), s.pick(u))}>
                 {u.date ? (
                   <span className="ftile tone-blue dateic" aria-hidden="true">
                     <Ic name={u.pick ? "calendar-plus" : "calendar"} size={14} />

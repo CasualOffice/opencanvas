@@ -5,6 +5,7 @@
 // delete) and starting a comment from a selection. Opened from the desktop
 // gutter, ⌘/ at the caret, the selection toolbar's "Turn into" and the phone bar.
 // Lazy: loads on first use.
+import { useState } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { Role } from "@opencanvas/ui";
@@ -56,11 +57,13 @@ function ensureBlockId(editor: Editor, pos: number, node: PMNode): string | null
   return id;
 }
 
-export function BlockMenu({ editor, anchor, node, pos, onClose, onComment }: { editor: Editor; anchor: Anchor; node: PMNode; pos: number; onClose(): void; onComment(id: string): void }) {
+export function BlockMenu({ editor, anchor, node, pos, turn, onClose, onComment }: { editor: Editor; anchor: Anchor; node: PMNode; pos: number; turn?: boolean; onClose(): void; onComment(id: string): void }) {
   const texty = TEXTY.has(node.type.name);
   const selectInside = () => editor.chain().focus().setTextSelection(Math.min(pos + 1, editor.state.doc.content.size)).run();
   // From the node itself: selecting into the block here would pull focus back out of the menu.
   const kind = texty ? kindOfNode(node) : "";
+  // Folded, so that Comment, Move and Delete fit on a laptop screen (UX-05).
+  const [unfolded, setUnfolded] = useState(!!turn);
   const run = (fn: () => void) => {
     onClose();
     fn();
@@ -101,8 +104,13 @@ export function BlockMenu({ editor, anchor, node, pos, onClose, onComment }: { e
     <Popover anchor={anchor} onClose={onClose} title="Block" minWidth={240}>
       {texty ? (
         <>
-          <div className="mh">Turn into</div>
-          {TURN.filter(([id]) => id === kind || insertable({ id })).map(([id, icon, label]) => (
+          <button className="mi" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
+            <Ic name="refresh-cw" />
+            Turn into
+            <span className="mk">{TURN.find(([id]) => id === kind)?.[2]}</span>
+            <Ic name={unfolded ? "chevron-down" : "chevron-right"} size={14} />
+          </button>
+          {(unfolded ? TURN : []).filter(([id]) => id === kind || insertable({ id })).map(([id, icon, label]) => (
             <button key={id} className="mi" onClick={() => run(() => (selectInside(), turnInto(editor, id)))} aria-current={kind === id ? "true" : undefined}>
               <Ic name={icon} />
               {label}

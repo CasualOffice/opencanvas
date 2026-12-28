@@ -228,7 +228,8 @@ test("text colour from the toolbar; date chips from @tomorrow and /date", async 
   }
 
   // @tomorrow → a chip; /date → the picker, then a chosen date.
-  await para.click();
+  // (On the first word: the middle of the line holds a commented phrase, whose click opens it.)
+  await para.click({ position: { x: 20, y: 12 } });
   await page.keyboard.press("End");
   await page.keyboard.type(" Due @tom");
   await expect(page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: /Tomorrow/ })).toBeVisible();

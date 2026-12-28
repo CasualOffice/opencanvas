@@ -37,7 +37,7 @@ import { DateMention, TextColorMark } from "./inline";
 import { CanvasLink } from "./canvaslink";
 import { ExtBlock } from "../ext/node";
 import { BlockRef, LiveBlock } from "../live/node";
-import { liveCfg, makeStore, parseBlockLink, type BlockLink } from "../live/state";
+import { liveCfg, makeStore, nestedEditors, parseBlockLink, type BlockLink } from "../live/state";
 const MakeLive = lazy(() => import("../live/make"));
 import { galleryStore } from "../ext/model";
 const BlockGallery = lazy(() => import("../ext/Gallery"));
@@ -74,7 +74,8 @@ const TableMenu = lazy(() => import("./tablemenu").then((m) => ({ default: m.Tab
 const MobileBar = lazy(() => import("./mobilebar").then((m) => ({ default: m.MobileBar })));
 const SelectionToolbar = lazy(() => import("./chrome").then((m) => ({ default: m.SelectionToolbar })));
 import { suggestStore } from "./suggest";
-import { blockMenuStore, duplicateBlock, moveBlock, openBlockMenuAtCaret, topBlockAt } from "./blockops";
+import { typeAfterBlock } from "./typeguard";
+import { blockMenuStore, blockMenuAtPointer, duplicateBlock, moveBlock, openBlockMenuAtCaret, topBlockAt } from "./blockops";
 import { linkStore, openLinkActions, openLinkEditor } from "./linkstate";
 import { postToHost } from "../lib/host";
 import { readableOn } from "../lib/color";
@@ -224,6 +225,11 @@ const EditorKeys = Extension.create({
       new Plugin({
         key: new PluginKey("ocClicks"),
         props: {
+          handleTextInput: (view, _from, _to, text) => typeAfterBlock(view, text),
+          // Right click on a text block: the block menu (owner decision 2026-12-28).
+          handleDOMEvents: {
+            contextmenu: (_view, event) => !nestedEditors.has(editor) && blockMenuAtPointer(editor, event as MouseEvent),
+          },
           handleClick(view, pos, event) {
             const t = event.target as HTMLElement | null;
             const mention = t?.closest?.(".mention[data-id]");
@@ -463,6 +469,7 @@ export function CanvasEditor(p: EditorProps) {
             anchor={new DOMRect(menu.rect.left, menu.rect.top, Math.max(1, menu.rect.right - menu.rect.left), menu.rect.bottom - menu.rect.top)}
             node={menu.node}
             pos={menu.pos}
+            turn={menu.turn}
             onClose={() => blockMenuStore.set(null)}
             onComment={p.onComment}
           />

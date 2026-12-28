@@ -2584,6 +2584,12 @@ function Board({ doc, boardId, env, awareness, shapes: raw }: { doc: Y.Doc; boar
               return out;
             })()
           : null}
+        {/* Letters are tool shortcuts here, so an empty shape says how to write in it (UX-08). */}
+        {edit && !compact && !editing && selShape && !selShape.locked && !selShape.text && ["rect", "ellipse", "diamond"].includes(selShape.type) && (selShape.w ?? 0) * z >= 130 ? (
+          <text className="ocbd-type" x={(selShape.x ?? 0) + (selShape.w ?? 0) / 2} y={(selShape.y ?? 0) + (selShape.h ?? 0) / 2} textAnchor="middle" dominantBaseline="central" fontSize={12 / z} fill="var(--fg-2)" pointerEvents="none" aria-hidden="true">
+            Press Enter to type
+          </text>
+        ) : null}
         {edit && selShape && rotates(selShape) && !selShape.locked
           ? (() => {
               const b = bbox(selShape);

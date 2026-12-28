@@ -58,7 +58,11 @@
 .oci .rc svg{color:var(--fg-2)}
 .oci .rc.ext svg{color:var(--purple-fg)}
 .oci .ic{background:var(--sunk);box-shadow:inset 0 0 0 1px var(--line)}
-.oci .mbar{display:flex;gap:.25rem;padding:.125rem}
+/* Not `.mbar`: that is the phone toolbar, fixed to the bottom of the page. */
+/* Browse / Ask stay in sight above the key hints while the list scrolls (UX-05). */
+.oci.pop .oci-g:has(>.ibar){display:contents}
+.oci.pop .ibar{position:sticky;bottom:1.75rem;z-index:1;background:var(--pop)}
+.oci .ibar{display:flex;gap:.25rem;padding:.125rem}
 .oci .mb{flex:1;height:2.125rem;border:0;background:none;border-radius:.5rem;display:inline-flex;align-items:center;justify-content:center;gap:.4375rem;font-size:.8125rem;color:var(--fg);cursor:pointer}
 .oci .mb:hover{background:var(--hover)}
 .oci .mb svg{color:var(--fg-2)}

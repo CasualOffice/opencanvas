@@ -321,11 +321,12 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
     if (side !== "history") setNameReq(0);
   }, [side]);
   const [active, setActive] = useState<string | null>(null);
+  // Full width unless this person turned it off (owner decision 2026-12-28).
   const [wide, setWide] = useState(() => {
     try {
-      return localStorage.getItem("oc:wide") === "1";
+      return localStorage.getItem("oc:wide") !== "0";
     } catch {
-      return false;
+      return true;
     }
   });
   const [following, setFollowing] = useState<string | null>(null);

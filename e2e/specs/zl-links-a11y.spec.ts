@@ -50,11 +50,10 @@ const overflow = (p: Person) =>
   p.page.frameLocator('iframe[name="oc"]').locator("html").evaluate((el) => el.scrollWidth - el.clientWidth);
 
 test("keyboard only: Space previews a selected link, Escape closes, groups are disclosures", async ({ browser }) => {
-  // QUARANTINE LINK-Q1 (owner: Claude, expires 2026-12-13): on CI the preview dialog does not open on
-  // Space after the link is selected (passes locally). Tracked in docs/10 with the CI evidence.
-  test.fixme(!!process.env.CI, "LINK-Q1: Space preview on CI");
   const priya = await setup(browser);
   await openFile(priya, source, HOST_LINKS);
+  // Space previews once the links code is in (before that it does nothing: LINK-Q1).
+  await expect(editor(priya)).toHaveAttribute("data-links", "ready", { timeout: 15_000 });
   const link = editor(priya).locator("a.clink").first();
   await expect(link).toHaveText(NAME);
   // Put the caret after the link and select it with the keyboard.

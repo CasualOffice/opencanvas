@@ -44,4 +44,13 @@ describe("click below the last block", () => {
     page.appendChild(b);
     expect(focusEndOnClickBelow(ed, b, 10_000)).toBe(false);
   });
+  it("ignores presses in a menu drawn outside the page (the / list, INS-02)", () => {
+    setup("<p>/</p>");
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "listbox");
+    const option = menu.appendChild(document.createElement("div"));
+    document.body.appendChild(menu);
+    expect(focusEndOnClickBelow(ed, option, 10_000)).toBe(false);
+    expect(ed!.state.doc.childCount).toBe(1);
+  });
 });

@@ -15,6 +15,9 @@ export function focusEndOnClickBelow(editor: Editor | null, target: EventTarget 
   const el = target instanceof Element ? target : null;
   // Only the page around the editor: never a block, a menu, a button or the title.
   if (!el || dom.contains(el) || el.closest("button, a, input, textarea, select, [role=menu], [role=dialog], [contenteditable]")) return false;
+  // React hands us presses in popovers too (portals bubble through the component tree). They are
+  // drawn over the page, not in it: taking one closed the "/" list before the click could pick.
+  if (!dom.closest(".scroll")?.contains(el)) return false;
   const last = dom.lastElementChild as HTMLElement | null;
   const bottom = (last ?? dom).getBoundingClientRect().bottom;
   if (clientY <= bottom) return false;

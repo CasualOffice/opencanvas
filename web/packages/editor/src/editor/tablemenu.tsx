@@ -16,6 +16,9 @@ import type { TableAt } from "./tablestate";
 type Cmd = (state: EditorState, dispatch?: (tr: Transaction) => void) => boolean;
 type Tables = Awaited<ReturnType<typeof loadTables>>;
 
+/** The handle's width: it sits at the table's right end, clear of the text above (UX-06). */
+const W = 142;
+
 export function TableMenu({ editor, at }: { editor: Editor; at: TableAt }) {
   const { root } = useShell();
   const [t, setT] = useState<Tables | null>(null);
@@ -43,7 +46,7 @@ export function TableMenu({ editor, at }: { editor: Editor; at: TableAt }) {
         const r = el.getBoundingClientRect();
         const ar = root.getBoundingClientRect();
         const top = r.top - ar.top - 34;
-        setBox(top < 52 || r.bottom - ar.top < 60 ? null : { left: Math.max(8, Math.min(r.left - ar.left, ar.width - 140)), top });
+        setBox(top < 52 || r.bottom - ar.top < 60 ? null : { left: Math.max(8, Math.min(r.right - ar.left - W, ar.width - W - 8)), top });
       });
     };
     place();

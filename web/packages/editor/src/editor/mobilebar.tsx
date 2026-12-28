@@ -62,7 +62,7 @@ export function MobileBar({ editor, role, onComment }: { editor: Editor; role: R
   );
   const openTurn = () => {
     const b = topBlockAt(editor.state, editor.state.selection.from);
-    if (b) blockMenuStore.set({ pos: b.pos, node: b.node, rect: { left: 0, right: 0, top: 0, bottom: 0 } });
+    if (b) blockMenuStore.set({ pos: b.pos, node: b.node, rect: { left: 0, right: 0, top: 0, bottom: 0 }, turn: true });
   };
   return (
     <>

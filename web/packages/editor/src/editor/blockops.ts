@@ -15,6 +15,8 @@ export interface BlockMenuState {
   pos: number;
   node: PMNode;
   rect: { left: number; right: number; top: number; bottom: number };
+  /** Open with "Turn into" unfolded (the selection toolbar and the phone bar ask for that). */
+  turn?: boolean;
 }
 export const blockMenuStore = createStore<BlockMenuState | null>(null);
 
@@ -107,6 +109,26 @@ export function openBlockMenuAtCaret(editor: Editor): boolean {
   const dom = editor.view.nodeDOM(b.pos) as HTMLElement | null;
   const r = dom?.getBoundingClientRect?.() ?? editor.view.coordsAtPos(editor.state.selection.from);
   blockMenuStore.set({ pos: b.pos, node: b.node, rect: { left: r.left, right: r.left + 1, top: r.top, bottom: Math.min(r.bottom, r.top + 28) } });
+  return true;
+}
+
+/**
+ * Right click on a text block opens its menu at the pointer. The browser's own menu stays (returns
+ * false) with Shift, on selected text, links, fields and buttons, on a long press, and in blocks
+ * with their own surface (databases, boards, sheets, images).
+ */
+export function blockMenuAtPointer(editor: Editor, e: MouseEvent): boolean {
+  const t = e.target instanceof Element ? e.target : null;
+  if (!editor.isEditable || !t || t === editor.view.dom || e.defaultPrevented || e.shiftKey) return false;
+  if ((e as PointerEvent).pointerType === "touch" || t.closest("a[href],input,textarea,select,button")) return false;
+  const at = editor.view.posAtCoords({ left: e.clientX, top: e.clientY });
+  if (!at) return false;
+  const { from, to, empty } = editor.state.selection;
+  if (!empty && at.pos >= from && at.pos <= to) return false;
+  const b = topBlockAt(editor.state, at.inside >= 0 ? at.inside : at.pos);
+  if (!b || b.node.isAtom) return false;
+  e.preventDefault();
+  blockMenuStore.set({ pos: b.pos, node: b.node, rect: { left: e.clientX, right: e.clientX + 1, top: e.clientY, bottom: e.clientY } });
   return true;
 }
 

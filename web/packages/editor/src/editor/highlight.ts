@@ -15,10 +15,14 @@ import { common, createLowlight } from "lowlight";
 
 export const lowlight = createLowlight(common);
 
-/** The language highlight.js guesses for `text` (auto-detect), or null. */
+/** Below this score a guess is noise: "const a = 1;" scores 3 as INI (UX-09). */
+const SURE = 5;
+
+/** The language highlight.js guesses for `text` (auto-detect), or null when it is not sure. */
 export function detect(text: string): string | null {
   if (!text.trim()) return null;
-  return lowlight.highlightAuto(text).data?.language ?? null;
+  const d = lowlight.highlightAuto(text).data;
+  return d?.language && (d.relevance ?? 0) >= SURE ? d.language : null;
 }
 
 /** Registers CodeBlockLowlight's decoration plugin on an editor that already has a `codeBlock` node. */

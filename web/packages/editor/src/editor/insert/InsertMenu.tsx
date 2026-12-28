@@ -11,13 +11,16 @@ import type { Editor } from "@tiptap/react";
 import { Ic } from "../../icons";
 import { useStore } from "../../lib/store";
 import { useShell } from "../../components/overlay";
-import { placePopover } from "../../lib/place";
+import { headingTo, placePopover } from "../../lib/place";
 import { ExtIcon } from "../../ext/ExtIcon";
 import { dismissSuggest, suggestStore, type SuggestState } from "../suggest";
 import { act, clearRecentList, compactStore, currentNav, insertCtx, liveStore, navStore, recentStore, setNav } from "./controller";
 import { activeItem, autoClosed, back, deeper, initialNav, rowFor, variantsOf, viewOf, type Band, type Ctx, type Item, type Nav, type Row, type View } from "./model";
 import { ORG_HEAD, type Variant } from "./catalogue";
 import "../../styles/insert.css";
+
+/** How long the pointer rests on a category, on the way to an open flyout, before that opens. */
+const REST_MS = 250;
 
 const kb = (k: string) => <kbd key={k}>{k}</kbd>;
 
@@ -201,6 +204,21 @@ function DeskMenu({ s, ctx, nav, root }: P) {
   }, [nav]);
 
   const go = (next: Nav) => setNav(next);
+  // Where the pointer last was on the open category, and the pending switch to another (INS-02).
+  const apex = useRef<{ x: number; y: number } | null>(null);
+  const rest = useRef(0);
+  useEffect(() => () => window.clearTimeout(rest.current), []);
+  const hoverCat = (view: View, it: Extract<Item, { kind: "cat" }>, at: { x: number; y: number }) => {
+    const open = () => {
+      apex.current = at;
+      const n = point(view, it, 0);
+      go({ ...n, stack: [{ kind: "cat", cat: it.cat.id }], saved: [{ b: n.b, i: n.i }], b: 0, i: 0 });
+    };
+    if (nav.stack[0]?.kind === "cat" && nav.stack[0].cat === it.cat.id) apex.current = at;
+    // The keyboard may have moved on while the pointer rested: then leave it.
+    else if (fly.current && apex.current && headingTo(apex.current, at, fly.current.getBoundingClientRect())) rest.current = window.setTimeout(() => navStore.get() === nav && open(), REST_MS);
+    else open();
+  };
   const point = (view: View, item: Item, depth: number) => {
     // Pointer: make it the active item of its view (base view: leave any open frame).
     let n = nav;
@@ -249,11 +267,9 @@ function DeskMenu({ s, ctx, nav, root }: P) {
       active={view === activeView}
       openCat={depth === 0 && nav.stack[0]?.kind === "cat" ? nav.stack[0].cat : undefined}
       onClick={(it, keep) => click(view, it, depth, keep)}
-      onHover={(it) => {
-        if (depth === 0 && it.kind === "cat" && !(nav.stack[0]?.kind === "cat" && nav.stack[0].cat === it.cat.id)) {
-          const n = point(view, it, 0);
-          go({ ...n, stack: [{ kind: "cat", cat: it.cat.id }], saved: [{ b: n.b, i: n.i }], b: 0, i: 0 });
-        }
+      onHover={(it, at) => {
+        window.clearTimeout(rest.current);
+        if (depth === 0 && it.kind === "cat") hoverCat(view, it, at);
       }}
       onVariant={(it, v) => pickVariant(view, it, depth, v)}
     />
@@ -284,6 +300,7 @@ function DeskMenu({ s, ctx, nav, root }: P) {
           tabIndex={0}
           style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, maxHeight: pos?.maxHeight }}
           onMouseDown={(e) => e.preventDefault()}
+          onMouseLeave={() => window.clearTimeout(rest.current)}
         >
           {head}
           {base.kind === "search" && !base.results?.groups.length ? (
@@ -402,7 +419,7 @@ interface BandsProps {
   phone?: boolean;
   openCat?: string;
   onClick(it: Item, keep?: boolean): void;
-  onHover?(it: Item): void;
+  onHover?(it: Item, at: { x: number; y: number }): void;
   onVariant?(it: Item, v: Variant): void;
 }
 
@@ -434,7 +451,10 @@ function BandGroup(p: BandsProps & { bands: Band[]; on(it: Item): boolean }) {
     ...(p.phone ? { type: "button" as const, "aria-label": label } : { role: "option", "aria-selected": p.on(it), "aria-label": label }),
     onClick: (e: React.MouseEvent) => p.onClick(it, e.metaKey || e.ctrlKey),
     // Movement, not mouseenter: a row re-laid out under a still pointer must not steal the keyboard.
-    onMouseMove: p.onHover ? () => p.onHover!(it) : undefined,
+    onMouseMove: p.onHover ? (e: React.MouseEvent) => p.onHover!(it, { x: e.clientX, y: e.clientY }) : undefined,
+    // A right click picks, as in a desktop menu; the browser's own menu has nothing to offer here.
+    // Not on the phone sheet, where a long press sends the same event.
+    onContextMenu: p.phone ? undefined : (e: React.MouseEvent) => (e.preventDefault(), p.onClick(it)),
   });
   const Tag = tag as "div";
   let body: ReactNode;
@@ -473,7 +493,7 @@ function BandGroup(p: BandsProps & { bands: Band[]; on(it: Item): boolean }) {
     body = (
       <>
         <div className="msep" />
-        <div className="mbar">
+        <div className="ibar">
           {items.map((it) =>
             it.kind === "browse" ? (
               <Tag {...optProps(it, "mb", "Browse all blocks")}>

@@ -47,6 +47,14 @@ export function insertBlock(editor: Editor, range: Range | null, node: JSONConte
   const c = editor.chain().focus();
   if (range) c.deleteRange(range);
   c.insertContent(node).run();
+  if (!Array.isArray(node) && node.type === "columns") caretInto(editor, "columns", 3);
+}
+
+/** insertContent leaves the caret at the end of what it inserted: move it `into` positions after
+ *  the start of the `type` block around it (columns: the first column's paragraph). */
+function caretInto(editor: Editor, type: string, into: number) {
+  const $f = editor.state.selection.$from;
+  for (let d = $f.depth; d > 0; d--) if ($f.node(d).type.name === type) return void editor.commands.setTextSelection($f.before(d) + into);
 }
 
 const setBlock = (editor: Editor, range: Range | null, fn: (c: ReturnType<Editor["chain"]>) => ReturnType<Editor["chain"]>) => {
@@ -68,12 +76,7 @@ export const SLASH: SlashItem[] = [
     run: (e, r) => {
       insertBlock(e, r, { type: "toggle", attrs: { open: true }, content: [{ type: "toggleSummary" }, { type: "toggleContent", content: [{ type: "paragraph" }] }] });
       // insertContent leaves the cursor in the body; start typing in the summary instead.
-      const $f = e.state.selection.$from;
-      for (let d = $f.depth; d > 0; d--)
-        if ($f.node(d).type.name === "toggle") {
-          e.commands.setTextSelection($f.before(d) + 2);
-          break;
-        }
+      caretInto(e, "toggle", 2);
     },
   },
   { group: "Basic", id: "quote", icon: "text-quote", title: "Quote", desc: "Pull a quote", md: ">", run: (e, r) => setBlock(e, r, (c) => c.setParagraph().toggleBlockquote()) },

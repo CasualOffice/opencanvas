@@ -54,9 +54,9 @@ test("block menu from the keyboard: ⌘/ opens it, arrows move, Escape returns t
   await para(page).click();
   await page.keyboard.press("ControlOrMeta+/");
   await expect(page.getByRole("menu", { name: "Block" })).toBeVisible();
-  await expect.poll(() => focused(page)).toMatchObject({ role: "menuitem", text: "Text" });
+  await expect.poll(() => focused(page)).toMatchObject({ role: "menuitem", text: "Turn intoText" });
   await page.keyboard.press("ArrowDown");
-  await expect.poll(() => focused(page)).toMatchObject({ role: "menuitem", text: "Heading 1" });
+  await expect.poll(() => focused(page)).toMatchObject({ role: "menuitem", text: expect.stringMatching(/^Duplicate/) });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu", { name: "Block" })).toHaveCount(0);
   await expect(page.locator(".ProseMirror")).toBeFocused();
