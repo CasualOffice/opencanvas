@@ -225,7 +225,13 @@ async fn serve(cfg: WsConfig, secrets: Secrets, role: Role) -> anyhow::Result<()
             );
             let router = oc_workspace::router(ws);
             match engine {
-                Some(e) => router.fallback_service(oc_server::app(e)),
+                Some(e) => {
+                    router
+                        .fallback_service(oc_server::app(e))
+                        .layer(axum::middleware::map_request(
+                            oc_workspace::auth::mark_client,
+                        ))
+                }
                 None => router,
             }
         }

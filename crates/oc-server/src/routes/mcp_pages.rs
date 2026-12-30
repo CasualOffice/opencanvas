@@ -19,7 +19,7 @@ use crate::SharedState;
 use crate::ai::tools::{CANVAS_OUTLINE, CANVAS_WRITE, LiveTools, RUN_FINISH, Scope, ToolError};
 use crate::authz::Principal;
 use crate::hosts::HostConfig;
-use crate::ratelimit::{file_policy, subject_policy};
+use crate::ratelimit::{create_policy, subject_policy};
 
 const MAX_SECTIONS: usize = 30;
 const MAX_PEOPLE: usize = 20;
@@ -421,7 +421,7 @@ async fn create(
         ));
     }
     let bucket = format!("create:{}:{}", p.host.id, p.sub);
-    let d = state.limiter.check(&bucket, file_policy(&p.host)).await;
+    let d = state.limiter.check(&bucket, create_policy(&p.host)).await;
     if !d.ok {
         return Err(slow_down(&d));
     }
@@ -482,7 +482,8 @@ async fn share(
             "role is view, comment, edit or full".into(),
         ));
     }
-    let body = json!({"userId": p.sub, "people": people, "role": role});
+    // The host lets it through only when the asker may share this page themselves (AP-13).
+    let body = json!({"userId": p.sub, "asker": p.asker, "people": people, "role": role});
     let out = ask_host(state, p, "share", &["files", file, "shares"], body, None).await?;
     for u in people {
         state.host.forget_access(&p.host.id, file, Some(u));
@@ -510,7 +511,9 @@ pub async fn only_for(
             continue;
         };
         let a = state.host.access_detail(&p.host, f, asker).await;
-        if a.map_err(host_error)?.is_some_and(|d| d.role.is_some()) {
+        if a.map_err(host_error)?
+            .is_some_and(|d| d.role.is_some() && !d.agent)
+        {
             kept.push(i);
         }
     }
@@ -534,6 +537,19 @@ pub fn is_agent_key(token: &str) -> bool {
     KEY_PREFIXES.iter().any(|p| token.starts_with(p))
 }
 
+/// What came of an agent's key or a person's own token.
+pub enum Exchange {
+    Token(String),
+    Unknown,
+    /// Too many unknown keys: try again in this many seconds.
+    Wait(u64),
+    HostDown,
+}
+
+/// A key that worked within this time is asked about again without waiting in line behind
+/// unknown ones, so a flood of guesses never locks out an app that is connected (AP-13).
+const KNOWN_KEY_TTL: Duration = Duration::from_secs(24 * 3600);
+
 type Exchanged = (Instant, Option<String>);
 static KEYS: LazyLock<Mutex<HashMap<[u8; 32], Exchanged>>> = LazyLock::new(Mutex::default);
 
@@ -544,23 +560,36 @@ pub async fn exchange_key(
     host: &HostConfig,
     key: &str,
     audience: &str,
-) -> Option<String> {
+    from: Option<std::net::IpAddr>,
+) -> Exchange {
     use sha2::Digest;
     let id: [u8; 32] = sha2::Sha256::digest(format!("{}\n{key}", host.id).as_bytes()).into();
-    if let Some((at, token)) = KEYS.lock().expect("agent keys").get(&id)
-        && at.elapsed()
-            < if token.is_some() {
-                KEY_TTL
-            } else {
-                BAD_KEY_TTL
+    let seen = KEYS.lock().expect("agent keys").get(&id).cloned();
+    let known = match seen {
+        Some((at, Some(t))) if at.elapsed() < KEY_TTL => return Exchange::Token(t),
+        Some((at, None)) if at.elapsed() < BAD_KEY_TTL => return Exchange::Unknown,
+        Some((at, Some(_))) => at.elapsed() < KNOWN_KEY_TTL,
+        _ => false,
+    };
+    // Guesses must not become a flood of calls to the host: a limit for each address, and a
+    // wider one for all of them together.
+    if !known {
+        let each = subject_policy(host);
+        let all = crate::ratelimit::Policy {
+            rate: each.rate * 10.0,
+            burst: each.burst * 10.0,
+            ..each
+        };
+        let ip = from.map(|i| i.to_string()).unwrap_or_default();
+        for (bucket, policy) in [
+            (format!("agent-key:{}:{ip}", host.id), each),
+            (format!("agent-key:{}", host.id), all),
+        ] {
+            let d = state.limiter.check(&bucket, policy).await;
+            if !d.ok {
+                return Exchange::Wait(d.retry_after);
             }
-    {
-        return token.clone();
-    }
-    // Guesses must not become a flood of calls to the host.
-    let bucket = format!("agent-key:{}", host.id);
-    if !state.limiter.check(&bucket, subject_policy(host)).await.ok {
-        return None;
+        }
     }
     let body = json!({"key": key, "audience": audience});
     let answer = state
@@ -573,13 +602,20 @@ pub async fn exchange_key(
         Err(e) => {
             // The host is down: nothing is learned about the key, so nothing is cached.
             tracing::warn!(host = %host.id, error = %e, "agent key exchange failed");
-            return None;
+            return Exchange::HostDown;
         }
     };
     let mut keys = KEYS.lock().expect("agent keys");
     if keys.len() > 10_000 {
-        keys.retain(|_, (at, _)| at.elapsed() < KEY_TTL);
+        keys.retain(|_, (at, t)| {
+            at.elapsed()
+                < if t.is_some() {
+                    KNOWN_KEY_TTL
+                } else {
+                    BAD_KEY_TTL
+                }
+        });
     }
     keys.insert(id, (Instant::now(), token.clone()));
-    token
+    token.map_or(Exchange::Unknown, Exchange::Token)
 }

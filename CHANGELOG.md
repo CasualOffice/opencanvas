@@ -7,6 +7,27 @@ each change are in the integration log of [the tracker](docs/10-EXECUTION-TRACKE
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-30
+
+AI writes on the canvas like a person: a named cursor, text typed out while you watch, and a say over every
+change. Connect your own AI app with a token, or give a bot its own account. Pages use smaller text.
+
+Upgrading: database migrations run at start-up (engine 0016; Workspace 0004 and 0005). In the Workspace, people
+can make AI tokens unless you set `WS_AI_TOKENS=off`; `OC_AI=off` turns all AI and MCP off.
+
+Known limit: a page may show pictures from other sites, also when an AI wrote it, and opening the page fetches
+them. See the Workspace guide, 6a.
+
+### Security
+
+- An agent shares a page only when the person asking may share it too, and never accepts itself or another agent as
+  that person. Hosts with a `/files/{id}/shares` callback must check the new `asker` field (docs/05).
+- Unknown agent keys are limited for each address and no longer block apps that are connected; a limited request
+  answers 429, and 503 when the host is down, instead of "invalid token".
+- Markdown with many unclosed `**`, `*`, `_`, `~~` or links is read in linear time.
+- One person or agent makes at most 20 pages an hour over MCP (`creates_per_hour`).
+
+
 ### Added
 
 - **Your own AI can write a page while you watch.** Over MCP, an AI app can make a page
@@ -980,7 +1001,8 @@ SLA. Release notes, known limitations, backup and recovery:
 - HTML export is sanitised and served with a sandbox CSP; imported HTML drops scripts, event
   handlers and `javascript:` links.
 
-[Unreleased]: https://github.com/CasualOffice/opencanvas/compare/v0.4.5...HEAD
+[Unreleased]: https://github.com/CasualOffice/opencanvas/compare/v0.4.6...HEAD
+[0.4.6]: https://github.com/CasualOffice/opencanvas/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/CasualOffice/opencanvas/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/CasualOffice/opencanvas/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/CasualOffice/opencanvas/compare/v0.4.2...v0.4.3

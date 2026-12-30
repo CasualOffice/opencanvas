@@ -656,12 +656,13 @@ async fn people_cb(
 #[serde(rename_all = "camelCase")]
 struct SharesQ {
     user_id: String,
+    asker: Option<String>,
     people: Vec<String>,
     role: String,
 }
 
-/// `POST /files/{id}/shares {userId, people, role}`: an agent gives people access to a page it
-/// has full access to. Never lowers anyone's access, and never reaches outside the organisation.
+/// `POST /files/{id}/shares {userId, asker, people, role}`: an agent gives people access to a page
+/// that both it and the person asking have full access to. Never lowers anyone's access, and never reaches outside the organisation.
 async fn shares_cb(
     State(ws): State<Ws>,
     Path(fid): Path<String>,
@@ -695,6 +696,30 @@ async fn shares_cb(
             "you can only share pages you have full access to",
         );
     }
+    // It never shares for someone who could not do it themselves (AP-13). For nobody, only a page
+    // of its own that it made for nobody.
+    let may = match &q.asker {
+        Some(a) => person(&ws, a)
+            .await
+            .map(|p| p && snap.can_open(a, &fid) == Some(Role::Full)),
+        None => its_own(&ws, &me.id, &fid).await,
+    };
+    match may {
+        Ok(true) => {}
+        Ok(false) if q.asker.is_some() => {
+            return err(
+                StatusCode::FORBIDDEN,
+                "the person asking needs full access to share this page",
+            );
+        }
+        Ok(false) => {
+            return err(
+                StatusCode::FORBIDDEN,
+                "ASKER_REQUIRED: say who asked for this, as asker",
+            );
+        }
+        Err(e) => return db_error(e),
+    }
     // All or nothing: one wrong id must not leave the page half shared.
     for u in &q.people {
         match person(&ws, u).await {
@@ -720,6 +745,18 @@ async fn shares_cb(
     }
     let url = format!("{}/ws/c/{fid}", ws.public_base().await);
     Json(json!({"shared": shared, "url": url})).into_response()
+}
+
+/// Whether `canvas` is in the agent's own space, made by it, with nobody else in charge of it.
+async fn its_own(ws: &Ws, agent: &str, canvas: &str) -> anyhow::Result<bool> {
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM canvases c JOIN workspaces w ON w.id = c.workspace_id WHERE c.id = ? AND c.created_by = ? AND w.personal_owner = ? AND NOT EXISTS (SELECT 1 FROM shares s WHERE s.object_kind = 'canvas' AND s.object_id = c.id AND s.role = 'full' AND NOT (s.principal_kind = 'user' AND s.principal_id = ?))")
+        .bind(canvas)
+        .bind(agent)
+        .bind(agent)
+        .bind(agent)
+        .fetch_one(&ws.db.pool)
+        .await?;
+    Ok(n > 0)
 }
 
 /// Access for one person, with the notification and e-mail any share sends.

@@ -196,6 +196,13 @@ names in its inbox are checked by the server. If people ask it elsewhere, for ex
 agent says who asked and OpenCanvas cannot check that, so connect only agents you trust with
 everything shared with them.
 
+**What it may share.** Only a page the person asking has full access to as well. Without a person, only
+a page of its own that it made for nobody.
+
+**Pictures from other sites.** An AI can put a picture's web address in a page, and opening the page
+fetches it from that site. Text hidden in something the AI reads could use this to send words from
+the page to that site. Give an agent only pages it needs, and check what it wrote before you share it.
+
 ## 6b. Connect your own AI app
 
 Your AI app works on canvases as you, with no more access than you have. There is no sign-in screen:

@@ -327,6 +327,8 @@ pub struct AccessDetail {
     pub space: Option<String>,
     /// docs/45 §5A.4 (optional): the person made this file.
     pub owner: bool,
+    /// docs/45 §5A.4 (optional): `userId` is an agent account, so nobody can ask on its behalf.
+    pub agent: bool,
 }
 
 impl Default for HostClient {
@@ -1236,6 +1238,7 @@ fn parse_access(v: &serde_json::Value) -> Result<AccessDetail, HostError> {
             updated_by: role.and(text("updatedBy", 200)),
             space: role.and(text("space", 200)),
             owner: role.is_some() && v["owner"].as_bool() == Some(true),
+            agent: v["agent"].as_bool() == Some(true),
             role,
         })
     }

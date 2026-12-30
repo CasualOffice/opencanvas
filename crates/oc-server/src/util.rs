@@ -47,6 +47,20 @@ pub fn same_secret(a: &str, b: &str) -> bool {
         == 0
 }
 
+/// The caller's address, for limits: [`ClientIp`] from a program that embeds this server, else the
+/// socket's peer.
+pub fn peer_ip(ext: &axum::http::Extensions) -> Option<std::net::IpAddr> {
+    use axum::extract::ConnectInfo;
+    ext.get::<ClientIp>().map(|c| c.0).or_else(|| {
+        ext.get::<ConnectInfo<std::net::SocketAddr>>()
+            .map(|c| c.0.ip())
+    })
+}
+
+/// Set on a request by an embedding program that knows the address behind its proxy.
+#[derive(Clone, Copy)]
+pub struct ClientIp(pub std::net::IpAddr);
+
 #[cfg(test)]
 mod tests {
     #[test]

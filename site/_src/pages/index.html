@@ -5,7 +5,7 @@
 <section class="hero" aria-labelledby="hero-h">
   <div class="wrap">
     <div class="hero-copy">
-      <a class="release-pill" href="changelog.html"><b>0.4.5</b><span>Full-width pages, right-click menus, editor fixes</span>{{icon:arrow-right:14}}</a>
+      <a class="release-pill" href="changelog.html"><b>0.4.6</b><span>AI writes on the page with you</span>{{icon:arrow-right:14}}</a>
       <span class="eyebrow eyebrow--dot">OpenCanvas by CasualOffice</span>
       <h1 id="hero-h">A live canvas inside your app. <span class="soft">Your files stay yours.</span></h1>
       <p class="lede">OpenCanvas is the open-source collaborative workspace engine you embed, the way apps embed Collabora: documents, spreadsheets, databases, whiteboards, diagrams and Gantt charts in one canvas, with live cursors. Your application keeps the users, the permissions and the file. OpenCanvas does the editing, merges every change live, and saves the file back to you on its own.</p>
@@ -242,10 +242,26 @@
       <li class="reveal reveal-d1"><span class="cell-icon">{{icon:server}}</span><strong>Content goes only where your operator says</strong><span>The canvas text the assistant works on is sent to the model server your operator configures, and nowhere else: the Claude Platform, or a self-hosted model through vLLM, Ollama or llama.cpp. Browsers never call a model or see a key.</span>{{claim:deployment|[ai.providers] in the server's OC_AI_CONFIG file, chosen per app in hosts.toml}}</li>
       <li class="reveal reveal-d2"><span class="cell-icon">{{icon:shield-check}}</span><strong>Self-hosted models need tool calling</strong><span>The server checks each model at start-up. A model that cannot call tools gets answer mode only; agent mode stays off for it.</span>{{claim:tested|agent mode needs a tool-calling model|crates/oc-server/tests/ai.rs}}</li>
     </ul>
+    <div class="feature stack-after" id="ai-apps">
+      <div class="feature__copy reveal">
+        <span class="eyebrow eyebrow--dot">Your own AI app</span>
+        <h3>Watch it write, like anyone else on the page.</h3>
+        <p>Connect the AI app you already use. It gets a cursor with its name, and its text is typed out in front of you, cell by cell in a table. You keep typing at the same time.</p>
+        <ul class="points">
+          <li><span class="pt-ic">{{icon:list-checks}}</span><strong>Every element</strong><span>Text, tables, tasks, charts, spreadsheets with formulas, databases and whiteboards.</span></li>
+          <li><span class="pt-ic">{{icon:check}}</span><strong>Your words stay yours</strong><span>Text a person wrote is only suggested on. You accept or reject.</span></li>
+          <li><span class="pt-ic">{{icon:undo-2}}</span><strong>Stop, Keep or Undo all</strong><span>Stop it while it writes. Undo all removes what it wrote and keeps what people changed.</span></li>
+          <li><span class="pt-ic">{{icon:users}}</span><strong>Or give a bot its own account</strong><span>It makes the page you asked for and shares it with you, and reaches only what you both may open.</span></li>
+        </ul>
+      </div>
+      <figure class="feature__media reveal reveal-d1">
+        <div class="window">{{shot:ai-writing|An AI app called Nova writing on a canvas in OpenCanvas Workspace: its named cursor stands in the table it is filling in, and a bar at the bottom says Nova is writing, with Follow and Stop.}}</div>
+      </figure>
+    </div>
     <div class="duo stack-after">
       <div class="duo-cell reveal">
-        <h3>{{icon:plug:18}} MCP for external agents</h3>
-        <p>Agents outside the editor, such as your own backend or a desktop assistant, can read and edit a canvas through the Model Context Protocol endpoint, <code>POST /mcp/{hostId}</code>. Every change shows live to the people in the canvas.</p>
+        <h3>{{icon:plug:18}} How agents connect</h3>
+        <p>AI apps and your own backend reach a canvas through the Model Context Protocol endpoint, <code>POST /mcp/{hostId}</code>. In OpenCanvas Workspace, each person makes a token under You › AI apps and pastes the configuration into their app.</p>
         <p data-claim>Your app issues the tokens and OpenCanvas only checks them, with the same keys as launch tokens. A token's scopes can narrow what the user's role allows, never widen it. The endpoint is off until you turn it on. {{claim:tested|off by default; bad tokens refused; a scope narrower than the role wins|crates/oc-server/tests/mcp.rs}}</p>
       </div>
       <div class="duo-cell reveal reveal-d1">

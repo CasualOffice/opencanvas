@@ -45,6 +45,10 @@ pub fn stamp_from(json: &str, user: &Value, from: Option<&Value>) -> Arc<str> {
             // Only the server says that an agent is at work (docs/45 §4.3).
             state.remove("agent");
             state.remove("run");
+            // Nor that text is being typed out (ADR-094).
+            if let Some(c) = state.get_mut("cursor").and_then(Value::as_object_mut) {
+                c.remove("typing");
+            }
             if let Some(f) = from {
                 state.insert("from".into(), f.clone());
             }
@@ -195,6 +199,14 @@ mod tests {
         let out: Value = serde_json::from_str(&stamp("{}", &grant_user)).unwrap();
         assert_eq!(out["user"]["id"], "u_a");
         assert_eq!(&*stamp("null", &grant_user), "null");
+    }
+
+    /// AP-13: only the server says that text is being typed out (ADR-094).
+    #[test]
+    fn a_client_cannot_ask_browsers_to_type_out_text() {
+        let s = json!({"cursor": {"a": 1, "typing": true}});
+        let out: Value = serde_json::from_str(&stamp(&s.to_string(), &json!({}))).unwrap();
+        assert_eq!(out["cursor"], json!({"a": 1}));
     }
 
     #[test]

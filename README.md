@@ -1,7 +1,7 @@
 # OpenCanvas
 
 [![CI](https://github.com/CasualOffice/opencanvas/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CasualOffice/opencanvas/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v0.4.5-7a45f0)](https://github.com/CasualOffice/opencanvas/releases/tag/v0.4.5)
+[![Release](https://img.shields.io/badge/release-v0.4.6-7a45f0)](https://github.com/CasualOffice/opencanvas/releases/tag/v0.4.6)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-2a5ad7)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-canvas.casualoffice.org-2a5ad7)](https://canvas.casualoffice.org/docs/)
 
@@ -29,7 +29,7 @@ OpenCanvas by CasualOffice works the way applications embed Collabora Online for
 your app keeps the users, the permissions and the files; OpenCanvas does the editing and saves
 the file back to you. It never stores documents.
 [Website](https://canvas.casualoffice.org) · [Integration guide](docs/05-INTEGRATION-GUIDE.md) ·
-[Release notes 0.4.0](docs/37-RELEASE-v0.4.0.md) · [Changelog](CHANGELOG.md)
+[AI and MCP](docs/24-AI-AND-MCP.md) · [Changelog](CHANGELOG.md)
 
 ## OpenCanvas Workspace: ready to use in one command
 
@@ -70,6 +70,29 @@ Settings and `opencanvas-workspace admin restore`, but no S3 target, the secrets
 separately, and with MySQL or MariaDB you use the database's own tools).
 The [Workspace guide](docs/42-WORKSPACE-GUIDE.md) covers install, setup, invites, sharing, backups,
 upgrades and every `WS_*` setting; the design is in [docs/40](docs/40-WORKSPACE.md).
+
+## AI writes on the page with you
+
+Connect an AI app over the Model Context Protocol (MCP) and it works on the canvas like another
+person: it has a cursor with its name, and you watch its text being typed, while you keep editing.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/screens/ai-writing-dark.png">
+  <img alt="An AI app called Nova writing on a canvas: its named cursor in a table it is filling in, and a bar that says Nova is writing, with Follow and Stop." src="site/assets/screens/ai-writing-light.png">
+</picture>
+
+- **Your own AI app, writing for you.** In the Workspace, make a token under *You › AI apps* and paste the
+  configuration it gives you into the app. Tokens expire, and can be read only.
+- **Agents with their own account.** A bot gets an account, makes the page it was asked for and shares it
+  with the person who asked. It reaches only what both of them may open.
+- **You stay in charge.** Follow or Stop it while it writes; Keep or Undo all when it is done. Words a person wrote
+  are only ever suggested on, for you to accept or reject.
+- **Every element.** Text, tables, tasks, callouts, columns, charts, spreadsheets with formulas, databases and
+  whiteboards. `canvas_guide` teaches the AI how.
+
+You choose the AI and what it is called. When you embed the engine in your own app, MCP is off until you turn it on. Setup:
+[Workspace guide, 6a and 6b](docs/42-WORKSPACE-GUIDE.md), [integration guide](docs/05-INTEGRATION-GUIDE.md) and
+[AI and MCP](docs/24-AI-AND-MCP.md).
 
 ## What is in the canvas
 
@@ -167,14 +190,13 @@ Linux (x86_64, aarch64) the install script, which downloads the release binary, 
 the release's SHA-256 checksums and installs it to `~/.local/bin` (`/usr/local/bin` as root):
 
 ```sh
-docker run -p 8080:8080 -e OC_DEV=1 ghcr.io/casualoffice/opencanvas:0.4.5   # http://localhost:8080
+docker run -p 8080:8080 -e OC_DEV=1 ghcr.io/casualoffice/opencanvas:0.4.6   # http://localhost:8080
 curl -fsSL https://raw.githubusercontent.com/CasualOffice/opencanvas/main/scripts/install.sh | sh
 ```
 
-The script takes `--version v0.4.3`, `--bin-dir` and `--share-dir`. macOS has no prebuilt binary:
+The script takes `--version v0.4.6`, `--bin-dir` and `--share-dir`. macOS has no prebuilt binary:
 use the container or build from source (below). Each release's notes repeat these commands for
-that version, with its own `install.sh`, `SHA256SUMS` and Helm chart attached (from the release
-after 0.4.3).
+that version, with its own `install.sh`, `SHA256SUMS` and Helm chart attached.
 
 On Kubernetes, with the chart from a checkout (or the release's `opencanvas-<version>.tgz` in
 place of the path); [operations](docs/13-OPERATIONS-AND-DEPLOYMENT.md) has the values:
@@ -191,7 +213,7 @@ docker run -p 8080:8080 -v oc-data:/data \
   -v "$PWD/hosts.toml:/etc/opencanvas/hosts.toml:ro" \
   -e OC_PUBLIC_URL=https://canvas.example.com \
   -e OC_KEK=$(openssl rand -base64 32) \
-  ghcr.io/casualoffice/opencanvas:0.4.5
+  ghcr.io/casualoffice/opencanvas:0.4.6
 ```
 
 From source, with the sample host (Rust stable, Node 24 and pnpm 9):
@@ -234,12 +256,10 @@ Your app  ── signs launch token (who, which file, which role) ──▶ Open
 
 ## Releases and roadmap
 
-The latest release is 0.4.1 (2026-11-28), which closed the spreadsheet, chart and Timeline gaps
-in the [0.4.0 release notes](docs/37-RELEASE-v0.4.0.md); every version is in the
-[CHANGELOG](CHANGELOG.md). Next: v0.4.2 finishes partial sync (spreadsheets as parts, the first
-screen under 2 s); v0.5 brings plugins with a marketplace, backlinks, a knowledge graph and SDK
-extension points; OpenCanvas Workspace, a first-party host, is a parallel track; v0.6 is advanced
-automation and app building ([roadmap](docs/09-ROADMAP.md)). Support is best-effort, with no
+The latest release is 0.4.6 (2026-12-30): AI that writes on the page over MCP, agent accounts, and
+smaller page text. Every version is in the [CHANGELOG](CHANGELOG.md). Next, v0.5 brings plugins with a
+marketplace and SDK extension points; v0.6 is advanced automation and app building
+([roadmap](docs/09-ROADMAP.md)). Support is best-effort, with no
 production SLA.
 
 ## Documentation

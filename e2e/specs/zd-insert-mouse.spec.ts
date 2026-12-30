@@ -42,6 +42,8 @@ test("the lowest block of a category is reached by moving the mouse straight to 
 
 test("resting on another category, or moving straight down to it, opens it", async ({ browser }) => {
   const { priya } = await sharedFile(browser, { name: "E2E zd · mouse rest", samRole: "view" });
+  // Tall enough for every category to show without scrolling the menu.
+  await priya.page.setViewportSize({ width: 1280, height: 1200 });
   await slash(priya);
   const cat = (name: string) => menuOf(priya).getByRole("option", { name });
   const fly = (name: string) => priya.oc.getByRole("listbox", { name });
