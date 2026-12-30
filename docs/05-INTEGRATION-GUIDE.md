@@ -775,7 +775,7 @@ OpenCanvas:
 | **Access batch** *(optional, links, §2d-bis)* `POST /access/batch` | JSON `{userId, fileIds}` (at most 200), signed like every callback (v2), no bearer token; 8 s timeout | `{"items":[{"fileId","role":"view"|"comment"|"edit"|"none","name"?,"path"?,"space"?,"updatedAt"?,"updatedBy"?}]}`: one item per file as `POST /access` would answer it; `{"fileId","gone":true}` for a deleted file; a file left out is `none`. Cached 30 s per (file, user) together with `/access`. `404`/`405`/`501` = not implemented (OpenCanvas asks `/access` per file for 10 minutes, then tries again); other errors show no backlinks |
 | **Create file** *(live blocks, §2c)* `POST /files` | JSON `{name, parentFileId, kind: "ocanvas", type?}` (`type` per §2f when a block becomes its own file), signed, with the `callbackToken` of whoever makes the live block and an `Idempotency-Key` | `201 {"fileId":"doc_9001"}`: create it where you like with the ACL you like (by default the parent's) and give that person edit on it. OpenCanvas writes the content and saves it through `PUT /files/{fileId}`. `404`/`405`/`501` = not implemented ("Make live" is hidden) |
 | **Create page** *(MCP `canvas_create`, docs/45)* `POST /files` | JSON `{name, kind: "ocanvas", userId, parentFileId?, shareWith?}`, signed, **no bearer token** (that is how you tell it from the row above: the signed `userId` is the person or agent it is for), with an `Idempotency-Key` | `201 {"fileId":"doc_9001","url":"https://…"}`: a new empty file that `userId` may edit; `url` is the link the AI gives back. Next to `parentFileId` only when `userId` may edit that one. `shareWith` is who an agent account made it for: give them full use of it and tell them. `404`/`405`/`501` = not offered |
-| **Share** *(optional, agent accounts)* `POST /files/{fileId}/shares` | JSON `{userId, people: [userId], role: "view"\|"comment"\|"edit"\|"full"}`, signed, no bearer | `200 {"shared":[userId],"url"}`. Check that `userId` may share the file, never lower access anyone has, notify the people |
+| **Share** *(optional, agent accounts)* `POST /files/{fileId}/shares` | JSON `{userId, asker, people: [userId], role: "view"\|"comment"\|"edit"\|"full"}`, signed, no bearer | `200 {"shared":[userId],"url"}`. **Check that both `userId` (the agent) and `asker` (the person it works for) may share the file**, and refuse when `asker` is null unless the agent made the file for nobody. OpenCanvas passes `asker` on and does not check it here. Never lower access anyone has, notify the people |
 | **Agent key** *(optional, agent accounts)* `POST /agents/token` | JSON `{key, audience}`, signed, no bearer | `200 {"token"}`: an MCP token (§7a) for the account the key belongs to (`oca_…` an agent account, `ocp_…` a person's own token), with `aud` = `audience`. Any `4xx` refuses the key. The answer is cached 60 s (a refusal 10 s) |
 | **Agent inbox** *(optional)* `POST /agents/inbox` | JSON `{userId, since?, limit}`, signed, no bearer | `200 {"items":[{"kind","fileId","blockId"?,"asker","askerName","text","at","title","url"}],"cursor","more"}`, oldest first: what people asked of this agent |
 | **People** *(optional)* `POST /agents/people` | JSON `{userId, q}`, signed, no bearer | `200 {"people":[{"id","name"}]}`, never e-mail addresses |
@@ -1122,7 +1122,7 @@ same keys as launch tokens (HS256 secret, PEM or JWKS):
 | `files` | the file ids the token covers; **required** when you do not implement `POST /access` (see below) |
 | `name`, `client_id` | optional display name; client id recorded in the edit origin `mcp:<clientId>` |
 | `client_name` | optional: the app's name as people see it, unless `[host.ai] name` is set |
-| `agent` | `true` when `sub` is an agent account (a bot with a user id of its own, docs/45 §5A): it shows as an ordinary person, every tool takes `asker` (who it works for), and it reaches only what both it and the asker may open |
+| `agent` | `true` when `sub` is an agent account (a bot with a user id of its own, docs/45 §5A): it shows as an ordinary person, every tool takes `asker` (who it works for), and it reaches only what both it and the asker may open. `/access` answers `"agent": true` for such an account, so that it is never accepted as an asker |
 
 **Role source.** If you implement the optional `POST /access` callback (§5), OpenCanvas asks it
 for the user's role on each file an MCP call touches (cached 30 s) and ignores the token's
@@ -1271,7 +1271,7 @@ MCP: default 10 requests/s, burst 30; and one per file for writes (POST/DELETE):
 burst 10. Every answer carries `RateLimit-Policy: "subject";q=30;w=3` (plus
 `"file-writes";q=10;w=2` on writes) and `RateLimit: "<bucket>";r=<remaining>;t=<seconds to
 full>`; an empty bucket answers `429 RATE_LIMITED` with `Retry-After`. Set them per host in
-`[host.api]`: `rate_per_sec`, `burst`, `file_writes_per_sec`, `file_burst`. With Redis (cluster,
+`[host.api]`: `rate_per_sec`, `burst`, `file_writes_per_sec`, `file_burst`, `creates_per_hour` (pages made over MCP by one person or agent, default 20). With Redis (cluster,
 hot WAL or Redis-only storage) the buckets are shared by every node.
 
 **Idempotency.** Every `POST /api/v1/files/…` accepts `Idempotency-Key: <1-255 visible ASCII>`.

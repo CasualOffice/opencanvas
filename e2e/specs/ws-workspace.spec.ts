@@ -227,6 +227,46 @@ test("site screenshots", async ({ browser }) => {
     await expect(page.getByRole("dialog").first()).toBeVisible();
     await page.waitForTimeout(600);
     await page.screenshot({ path: path.join(dir!, `${scheme}-workspace-share.png`) });
+    // Priya's own AI app writes a page over MCP while she watches (docs/45).
+    const made = await page.evaluate(async (name) => {
+      const r = await fetch("/api/ws/me/ai-tokens", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-requested-with": "opencanvas-workspace" },
+        body: JSON.stringify({ name, readOnly: false, days: 1 }),
+      });
+      return (await r.json()) as { token: string };
+    }, `Nova ${scheme}`);
+    const mcp = async (name: string, args: Record<string, unknown>) => {
+      const r = await fetch(`${BASE}/mcp/workspace`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${made.token}` },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+      });
+      const v = (await r.json()) as { result: { isError?: boolean; content: { text: string }[]; structuredContent: Record<string, any> } };
+      if (v.result.isError) throw new Error(v.result.content[0].text);
+      return v.result.structuredContent;
+    };
+    const file = await mcp("canvas_create", {
+      title: "Office move: three sites",
+      markdown: "Priya asked for a short comparison before Thursday's meeting.",
+      outline: [
+        { heading: "How the sites compare", intent: "Seats, rent and move-in date for three sites" },
+        { heading: "What could change the answer", intent: "Risks to check with legal" },
+        { heading: "Next steps", intent: "Who does what before Thursday" },
+      ],
+    });
+    await page.goto(file.url);
+    const pad = page.frameLocator("iframe").first();
+    await expect(pad.locator(".ProseMirror h2").nth(2)).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(1200);
+    await mcp("canvas_write", {
+      fileId: file.fileId,
+      sectionId: file.sections[0].sectionId,
+      markdown: "Harbour Street has the most seats and is free first.\n\n| Site | Seats | Rent a month | Free from |\n|---|---|---|---|\n| Harbour Street | 64 | 41,000 | 1 March |\n| Mill Lane | 48 | 36,500 | 1 April |\n| Station Road | 52 | 39,000 | 15 May |",
+    });
+    await expect.poll(() => pad.locator(".ProseMirror").evaluate((e) => (e as HTMLElement).innerText), { timeout: 20_000, intervals: [100] }).toContain("Mill Lane");
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(dir!, `${scheme}-ai-writing.png`) });
     await ctx.close();
   }
 });

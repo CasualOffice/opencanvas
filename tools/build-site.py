@@ -71,6 +71,7 @@ SHOTS = {
     "phone": 780,
     "assistant-plan": 2000, "assistant-review": 2000,
     "assistant-phone-plan": 780, "assistant-phone-review": 780,
+    "ai-writing": 2000,
     "workspace-home": 2000, "workspace-sheet": 2000, "workspace-board": 2000, "workspace-share": 2000,
 }
 PNG_MAX = 1280
@@ -490,6 +491,16 @@ def changelog() -> str:
   <p class="lede">What was merged and verified, newest first, from the integration log in <a href="{sitelib.BLOB}docs/10-EXECUTION-TRACKER.md">the project's tracker</a>. Each entry says what changed and how it was checked.</p>
 </div></section>
 <section class="section-tight"><div class="wrap narrow prose changelog">
+<h2>Release 0.4.6</h2>
+<p>Released 2026-12-30. AI on the canvas: your own AI app writes pages while you watch, with a named cursor and Stop, Keep and Undo all; accounts for agents that make and share canvases; tokens to connect an app; and AI can use every element. Pages use smaller text, and charts keep their text size on wide pages. See <a href="{sitelib.BLOB}CHANGELOG.md">CHANGELOG.md</a>.</p>
+<h2>Release 0.4.5</h2>
+<p>Released 2026-12-28. Full-width pages by default, right-click menus, the insert menu with a mouse, and no lost blocks or links while typing; the live Workspace demo; and plugin packages as a preview, off by default. See <a href="{sitelib.BLOB}CHANGELOG.md">CHANGELOG.md</a>.</p>
+<h2>Release 0.4.4</h2>
+<p>Released 2026-11-28. The OpenCanvas Workspace image, an install script and checksums on every release, the whiteboard experience pass and the knowledge graph view. See <a href="{sitelib.BLOB}CHANGELOG.md">CHANGELOG.md</a>.</p>
+<h2>Release 0.4.3</h2>
+<p>Released 2026-11-28. The release container builds again. See <a href="{sitelib.BLOB}CHANGELOG.md">CHANGELOG.md</a>.</p>
+<h2>Release 0.4.2</h2>
+<p>Released 2026-11-28. Partial sync completed: spreadsheets load as parts, large canvases reopen fast, and a preview of canvas links, off unless the host enables it. See <a href="{sitelib.BLOB}CHANGELOG.md">CHANGELOG.md</a>.</p>
 <h2>Release 0.4.1</h2>
 <p>Released 2026-11-28. Spreadsheet cell comments and collaborative undo, floating linked charts, Timeline and Workload finishing touches, faster large-sheet edits, a smaller first load and SBOMs on every release. See <a href="{sitelib.BLOB}CHANGELOG.md">CHANGELOG.md</a>.</p>
 <h2>Release 0.4.0</h2>
@@ -569,7 +580,7 @@ def seo(pages: dict[str, str]) -> dict[str, bytes]:
         "Rust server, React/Tiptap editor, SQLite by default, MySQL/MariaDB and Redis for clusters. "
         "Optional AI, run only in the OpenCanvas server and off by default: an in-editor assistant (plan, approval, "
         "edits in place as a visible collaborator, suggestions for existing text, run undo, limits, audit) and an MCP "
-        "endpoint for external agents with host-issued tokens; models from the Claude Platform or an OpenAI-compatible "
+        "endpoint where a person's own AI app, or an agent with its own account, writes pages live with a named cursor; models from the Claude Platform or an OpenAI-compatible "
         "server (OpenAI, vLLM, Ollama, llama.cpp). Canvas content is sent to the configured model server. "
         "Open source under the Apache License 2.0 (keep the NOTICE file when redistributing; bundled fonts under the SIL OFL). "
         f"Status: {version} released {released}; best-effort support and no production SLA.",

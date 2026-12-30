@@ -1,6 +1,6 @@
 # OpenCanvas documentation (full text)
 
-Source: https://github.com/CasualOffice/opencanvas. Generated from the repository's README.md and docs/*.md. OpenCanvas 0.4.5, released 2026-12-28; last updated 2026-12-30.
+Source: https://github.com/CasualOffice/opencanvas. Generated from the repository's README.md and docs/*.md. OpenCanvas 0.4.6, released 2026-12-30; last updated 2026-12-30.
 
 
 # Documentation
@@ -9,7 +9,7 @@ URL: https://canvas.casualoffice.org/docs/index.html
 
 ## Documentation
 
-How to run OpenCanvas, embed it in your app, and operate it. Most pages are generated from the repository's own documents, so they say what the code does today. Press / anywhere to search. These guides cover OpenCanvas 0.4.5, released 2026-12-28. They describe what is built and say so where something is planned. The roadmap has the full picture.
+How to run OpenCanvas, embed it in your app, and operate it. Most pages are generated from the repository's own documents, so they say what the code does today. Press / anywhere to search. These guides cover OpenCanvas 0.4.6, released 2026-12-30. They describe what is built and say so where something is planned. The roadmap has the full picture.
 
 ## Start
 
@@ -123,6 +123,29 @@ separately, and with MySQL or MariaDB you use the database's own tools).
 The [Workspace guide](docs/42-WORKSPACE-GUIDE.md) covers install, setup, invites, sharing, backups,
 upgrades and every `WS_*` setting; the design is in [docs/40](docs/40-WORKSPACE.md).
 
+## AI writes on the page with you
+
+Connect an AI app over the Model Context Protocol (MCP) and it works on the canvas like another
+person: it has a cursor with its name, and you watch its text being typed, while you keep editing.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/screens/ai-writing-dark.png">
+  <img alt="An AI app called Nova writing on a canvas: its named cursor in a table it is filling in, and a bar that says Nova is writing, with Follow and Stop." src="site/assets/screens/ai-writing-light.png">
+</picture>
+
+- **Your own AI app, writing for you.** In the Workspace, make a token under *You › AI apps* and paste the
+  configuration it gives you into the app. Tokens expire, and can be read only.
+- **Agents with their own account.** A bot gets an account, makes the page it was asked for and shares it
+  with the person who asked. It reaches only what both of them may open.
+- **You stay in charge.** Follow or Stop it while it writes; Keep or Undo all when it is done. Words a person wrote
+  are only ever suggested on, for you to accept or reject.
+- **Every element.** Text, tables, tasks, callouts, columns, charts, spreadsheets with formulas, databases and
+  whiteboards. `canvas_guide` teaches the AI how.
+
+You choose the AI and what it is called. When you embed the engine in your own app, MCP is off until you turn it on. Setup:
+[Workspace guide, 6a and 6b](docs/42-WORKSPACE-GUIDE.md), [integration guide](docs/05-INTEGRATION-GUIDE.md) and
+[AI and MCP](docs/24-AI-AND-MCP.md).
+
 ## Features
 
 **Editing**
@@ -190,14 +213,13 @@ Linux (x86_64, aarch64) the install script, which downloads the release binary, 
 the release's SHA-256 checksums and installs it to `~/.local/bin` (`/usr/local/bin` as root):
 
 ```sh
-docker run -p 8080:8080 -e OC_DEV=1 ghcr.io/casualoffice/opencanvas:0.4.5   # http://localhost:8080
+docker run -p 8080:8080 -e OC_DEV=1 ghcr.io/casualoffice/opencanvas:0.4.6   # http://localhost:8080
 curl -fsSL https://raw.githubusercontent.com/CasualOffice/opencanvas/main/scripts/install.sh | sh
 ```
 
-The script takes `--version v0.4.3`, `--bin-dir` and `--share-dir`. macOS has no prebuilt binary:
+The script takes `--version v0.4.6`, `--bin-dir` and `--share-dir`. macOS has no prebuilt binary:
 use the container or build from source (below). Each release's notes repeat these commands for
-that version, with its own `install.sh`, `SHA256SUMS` and Helm chart attached (from the release
-after 0.4.3).
+that version, with its own `install.sh`, `SHA256SUMS` and Helm chart attached.
 
 On Kubernetes, with the chart from a checkout (or the release's `opencanvas-<version>.tgz` in
 place of the path); [operations](docs/13-OPERATIONS-AND-DEPLOYMENT.md) has the values:
@@ -214,7 +236,7 @@ docker run -p 8080:8080 -v oc-data:/data \
   -v "$PWD/hosts.toml:/etc/opencanvas/hosts.toml:ro" \
   -e OC_PUBLIC_URL=https://canvas.example.com \
   -e OC_KEK=$(openssl rand -base64 32) \
-  ghcr.io/casualoffice/opencanvas:0.4.5
+  ghcr.io/casualoffice/opencanvas:0.4.6
 ```
 
 From source, with the sample host (Rust stable, Node 24 and pnpm 9):
@@ -257,12 +279,10 @@ Your app  ── signs launch token (who, which file, which role) ──▶ Open
 
 ## Releases and roadmap
 
-The latest release is 0.4.1 (2026-11-28), which closed the spreadsheet, chart and Timeline gaps
-in the [0.4.0 release notes](docs/37-RELEASE-v0.4.0.md); every version is in the
-[CHANGELOG](CHANGELOG.md). Next: v0.4.2 finishes partial sync (spreadsheets as parts, the first
-screen under 2 s); v0.5 brings plugins with a marketplace, backlinks, a knowledge graph and SDK
-extension points; OpenCanvas Workspace, a first-party host, is a parallel track; v0.6 is advanced
-automation and app building ([roadmap](docs/09-ROADMAP.md)). Support is best-effort, with no
+The latest release is 0.4.6 (2026-12-30): AI that writes on the page over MCP, agent accounts, and
+smaller page text. Every version is in the [CHANGELOG](CHANGELOG.md). Next, v0.5 brings plugins with a
+marketplace and SDK extension points; v0.6 is advanced automation and app building
+([roadmap](docs/09-ROADMAP.md)). Support is best-effort, with no
 production SLA.
 
 
@@ -466,6 +486,13 @@ with `asker` (that person gets full access and a notification), `canvas_write` f
 names in its inbox are checked by the server. If people ask it elsewhere, for example in a chat, the
 agent says who asked and OpenCanvas cannot check that, so connect only agents you trust with
 everything shared with them.
+
+**What it may share.** Only a page the person asking has full access to as well. Without a person, only
+a page of its own that it made for nobody.
+
+**Pictures from other sites.** An AI can put a picture's web address in a page, and opening the page
+fetches it from that site. Text hidden in something the AI reads could use this to send words from
+the page to that site. Give an agent only pages it needs, and check what it wrote before you share it.
 
 ## 6b. Connect your own AI app
 
@@ -1224,7 +1251,7 @@ OpenCanvas is an open-source, real-time collaborative canvas that other applicat
 
 ## Can I use it in production today?
 
-OpenCanvas 0.4.5 is an early release with best-effort support and no production SLA. You can run it, but read the known limitations before you rely on it: durability depends on the persistence mode you choose, and scale-out across several machines has not been demonstrated yet. Source: CHANGELOG.md, “## [0.4.5] - 2026-12-28” The limits are in the release notes and on the home page .
+OpenCanvas 0.4.6 is an early release with best-effort support and no production SLA. You can run it, but read the known limitations before you rely on it: durability depends on the persistence mode you choose, and scale-out across several machines has not been demonstrated yet. Source: CHANGELOG.md, “## [0.4.6] - 2026-12-30” The limits are in the release notes and on the home page .
 
 ## Is OpenCanvas free?
 
@@ -1301,7 +1328,7 @@ OpenCanvas, by CasualOffice, is the open-source collaborative workspace engine f
 
 ## At a glance
 
-Fact Value Source Name OpenCanvas, made by CasualOffice Source: NOTICE, “Copyright 2026 CasualOffice” Current release 0.4.5, released 2026-12-28 Source: CHANGELOG.md, “## [0.4.5] - 2026-12-28” First release 0.1.0-alpha.1, released 2026-11-23 Source: CHANGELOG.md, “## [0.1.0-alpha.1] - 2026-11-23” Licence Apache License 2.0; keep the NOTICE file when you redistribute it Source: NOTICE, “Licensed under the Apache License, Version 2.0 (LICENSE).” Support Best-effort, with no production SLA Source: README.md, “Support is best-effort, with no production SLA.” Who owns the data The host application: users, permissions and files. OpenCanvas keeps only a transient room log and a save outbox. Source: README.md, “it keeps only a transient room log and a save outbox.” Server Rust, on tokio and axum Source: docs/03, “Rust, tokio, axum” Editor Tiptap (ProseMirror) with y-prosemirror, in the browser Source: docs/03, “Tiptap (ProseMirror) + y-prosemirror” Real-time merge A CRDT (Yjs); roles are enforced on the server Source: README.md, “Edits merge in real time with a CRDT (Yjs)” Storage SQLite by default; MySQL 8.4 or MariaDB 11.4 when DATABASE_URL is set Source: README.md, “SQLite by default. MySQL 8.4 and MariaDB 11.4 work when” Cluster Several nodes on MySQL or MariaDB with Redis Source: README.md, “One container with SQLite to start; MySQL, MariaDB and Redis when you need a cluster.” Launch JWT launch tokens signed by the host (HS256, RS256, EdDSA, JWKS), or WOPI Source: README.md, “HS256, RS256, EdDSA and JWKS launch tokens” Integrations Jitsi Meet, Nextcloud with Talk, Mattermost and Element / Matrix Source: README.md, “Host integrations for WOPI files, channel canvases and room widgets.” API REST under /api/v1 , described by an OpenAPI 3.1 document Source: docs/32, “`/api/v1` with OpenAPI 3.1 at `/api/v1/openapi.json`” Exports Markdown, HTML, JSON, the native .ocanvas file, Word, and PDF with the optional Gotenberg sidecar Source: docs/13, “Exports (`md`, `html`, `json`, `ocanvas`, `docx`, `pdf`)” Templates 40 templates in 9 categories Source: README.md, “40 templates in 9 categories” Sizing Up to 1,000 concurrent users on 1 vCPU and 512 MB; up to 5,000 on 2 vCPU and 2 GB; beyond 5,000, cluster mode Source: docs/22, “In short: up to 1,000 concurrent users on 1 vCPU and 512 MB; up to 5,000 on 2 vCPU and 2 GB; beyond 5,000, cluster mode.” One canvas 550 people (the room cap), a fifth of them typing in bursts, on 1.8 cores Source: docs/22, “at 550 the server sends 345,255 frames/s and 65 MB/s, and uses 1.8 cores” Measured on An Apple M4 laptop, 10 cores, 16 GB RAM Source: docs/22, “Apple M4, 10 cores, 16 GB RAM” AI Experimental and off by default; models from the Claude Platform or an OpenAI-compatible server, called only by the OpenCanvas server Source: README.md, “Claude Platform or an OpenAI-compatible server (OpenAI, vLLM, Ollama, llama.cpp)”
+Fact Value Source Name OpenCanvas, made by CasualOffice Source: NOTICE, “Copyright 2026 CasualOffice” Current release 0.4.6, released 2026-12-30 Source: CHANGELOG.md, “## [0.4.6] - 2026-12-30” First release 0.1.0-alpha.1, released 2026-11-23 Source: CHANGELOG.md, “## [0.1.0-alpha.1] - 2026-11-23” Licence Apache License 2.0; keep the NOTICE file when you redistribute it Source: NOTICE, “Licensed under the Apache License, Version 2.0 (LICENSE).” Support Best-effort, with no production SLA Source: README.md, “Support is best-effort, with no production SLA.” Who owns the data The host application: users, permissions and files. OpenCanvas keeps only a transient room log and a save outbox. Source: README.md, “it keeps only a transient room log and a save outbox.” Server Rust, on tokio and axum Source: docs/03, “Rust, tokio, axum” Editor Tiptap (ProseMirror) with y-prosemirror, in the browser Source: docs/03, “Tiptap (ProseMirror) + y-prosemirror” Real-time merge A CRDT (Yjs); roles are enforced on the server Source: README.md, “Edits merge in real time with a CRDT (Yjs)” Storage SQLite by default; MySQL 8.4 or MariaDB 11.4 when DATABASE_URL is set Source: README.md, “SQLite by default. MySQL 8.4 and MariaDB 11.4 work when” Cluster Several nodes on MySQL or MariaDB with Redis Source: README.md, “One container with SQLite to start; MySQL, MariaDB and Redis when you need a cluster.” Launch JWT launch tokens signed by the host (HS256, RS256, EdDSA, JWKS), or WOPI Source: README.md, “HS256, RS256, EdDSA and JWKS launch tokens” Integrations Jitsi Meet, Nextcloud with Talk, Mattermost and Element / Matrix Source: README.md, “Host integrations for WOPI files, channel canvases and room widgets.” API REST under /api/v1 , described by an OpenAPI 3.1 document Source: docs/32, “`/api/v1` with OpenAPI 3.1 at `/api/v1/openapi.json`” Exports Markdown, HTML, JSON, the native .ocanvas file, Word, and PDF with the optional Gotenberg sidecar Source: docs/13, “Exports (`md`, `html`, `json`, `ocanvas`, `docx`, `pdf`)” Templates 40 templates in 9 categories Source: README.md, “40 templates in 9 categories” Sizing Up to 1,000 concurrent users on 1 vCPU and 512 MB; up to 5,000 on 2 vCPU and 2 GB; beyond 5,000, cluster mode Source: docs/22, “In short: up to 1,000 concurrent users on 1 vCPU and 512 MB; up to 5,000 on 2 vCPU and 2 GB; beyond 5,000, cluster mode.” One canvas 550 people (the room cap), a fifth of them typing in bursts, on 1.8 cores Source: docs/22, “at 550 the server sends 345,255 frames/s and 65 MB/s, and uses 1.8 cores” Measured on An Apple M4 laptop, 10 cores, 16 GB RAM Source: docs/22, “Apple M4, 10 cores, 16 GB RAM” AI Experimental and off by default; models from the Claude Platform or an OpenAI-compatible server, called only by the OpenCanvas server Source: README.md, “Claude Platform or an OpenAI-compatible server (OpenAI, vLLM, Ollama, llama.cpp)”
 
 ## Where to check
 
@@ -2088,7 +2115,7 @@ OpenCanvas:
 | **Access batch** *(optional, links, §2d-bis)* `POST /access/batch` | JSON `{userId, fileIds}` (at most 200), signed like every callback (v2), no bearer token; 8 s timeout | `{"items":[{"fileId","role":"view"|"comment"|"edit"|"none","name"?,"path"?,"space"?,"updatedAt"?,"updatedBy"?}]}`: one item per file as `POST /access` would answer it; `{"fileId","gone":true}` for a deleted file; a file left out is `none`. Cached 30 s per (file, user) together with `/access`. `404`/`405`/`501` = not implemented (OpenCanvas asks `/access` per file for 10 minutes, then tries again); other errors show no backlinks |
 | **Create file** *(live blocks, §2c)* `POST /files` | JSON `{name, parentFileId, kind: "ocanvas", type?}` (`type` per §2f when a block becomes its own file), signed, with the `callbackToken` of whoever makes the live block and an `Idempotency-Key` | `201 {"fileId":"doc_9001"}`: create it where you like with the ACL you like (by default the parent's) and give that person edit on it. OpenCanvas writes the content and saves it through `PUT /files/{fileId}`. `404`/`405`/`501` = not implemented ("Make live" is hidden) |
 | **Create page** *(MCP `canvas_create`, docs/45)* `POST /files` | JSON `{name, kind: "ocanvas", userId, parentFileId?, shareWith?}`, signed, **no bearer token** (that is how you tell it from the row above: the signed `userId` is the person or agent it is for), with an `Idempotency-Key` | `201 {"fileId":"doc_9001","url":"https://…"}`: a new empty file that `userId` may edit; `url` is the link the AI gives back. Next to `parentFileId` only when `userId` may edit that one. `shareWith` is who an agent account made it for: give them full use of it and tell them. `404`/`405`/`501` = not offered |
-| **Share** *(optional, agent accounts)* `POST /files/{fileId}/shares` | JSON `{userId, people: [userId], role: "view"\|"comment"\|"edit"\|"full"}`, signed, no bearer | `200 {"shared":[userId],"url"}`. Check that `userId` may share the file, never lower access anyone has, notify the people |
+| **Share** *(optional, agent accounts)* `POST /files/{fileId}/shares` | JSON `{userId, asker, people: [userId], role: "view"\|"comment"\|"edit"\|"full"}`, signed, no bearer | `200 {"shared":[userId],"url"}`. **Check that both `userId` (the agent) and `asker` (the person it works for) may share the file**, and refuse when `asker` is null unless the agent made the file for nobody. OpenCanvas passes `asker` on and does not check it here. Never lower access anyone has, notify the people |
 | **Agent key** *(optional, agent accounts)* `POST /agents/token` | JSON `{key, audience}`, signed, no bearer | `200 {"token"}`: an MCP token (§7a) for the account the key belongs to (`oca_…` an agent account, `ocp_…` a person's own token), with `aud` = `audience`. Any `4xx` refuses the key. The answer is cached 60 s (a refusal 10 s) |
 | **Agent inbox** *(optional)* `POST /agents/inbox` | JSON `{userId, since?, limit}`, signed, no bearer | `200 {"items":[{"kind","fileId","blockId"?,"asker","askerName","text","at","title","url"}],"cursor","more"}`, oldest first: what people asked of this agent |
 | **People** *(optional)* `POST /agents/people` | JSON `{userId, q}`, signed, no bearer | `200 {"people":[{"id","name"}]}`, never e-mail addresses |
@@ -2321,7 +2348,7 @@ same keys as launch tokens (HS256 secret, PEM or JWKS):
 | `files` | the file ids the token covers; **required** when you do not implement `POST /access` (see below) |
 | `name`, `client_id` | optional display name; client id recorded in the edit origin `mcp:<clientId>` |
 | `client_name` | optional: the app's name as people see it, unless `[host.ai] name` is set |
-| `agent` | `true` when `sub` is an agent account (a bot with a user id of its own, docs/45 §5A): it shows as an ordinary person, every tool takes `asker` (who it works for), and it reaches only what both it and the asker may open |
+| `agent` | `true` when `sub` is an agent account (a bot with a user id of its own, docs/45 §5A): it shows as an ordinary person, every tool takes `asker` (who it works for), and it reaches only what both it and the asker may open. `/access` answers `"agent": true` for such an account, so that it is never accepted as an asker |
 
 **Role source.** If you implement the optional `POST /access` callback (§5), OpenCanvas asks it
 for the user's role on each file an MCP call touches (cached 30 s) and ignores the token's
@@ -2470,7 +2497,7 @@ MCP: default 10 requests/s, burst 30; and one per file for writes (POST/DELETE):
 burst 10. Every answer carries `RateLimit-Policy: "subject";q=30;w=3` (plus
 `"file-writes";q=10;w=2` on writes) and `RateLimit: "<bucket>";r=<remaining>;t=<seconds to
 full>`; an empty bucket answers `429 RATE_LIMITED` with `Retry-After`. Set them per host in
-`[host.api]`: `rate_per_sec`, `burst`, `file_writes_per_sec`, `file_burst`. With Redis (cluster,
+`[host.api]`: `rate_per_sec`, `burst`, `file_writes_per_sec`, `file_burst`, `creates_per_hour` (pages made over MCP by one person or agent, default 20). With Redis (cluster,
 hot WAL or Redis-only storage) the buckets are shared by every node.
 
 **Idempotency.** Every `POST /api/v1/files/…` accepts `Idempotency-Key: <1-255 visible ASCII>`.
@@ -8895,9 +8922,9 @@ URL: https://canvas.casualoffice.org/api/changelog.html
 
 The API-relevant entries of CHANGELOG.md , newest first. The OpenAPI document is version 1.0.0 ; within /api/v1 changes are additive, and a breaking change gets a new path major.
 
-## Unreleased
+## 0.4.6 (2026-12-30)
 
-Added Agents as users (OpenCanvas Workspace). Accounts for your bots, made on the command line or with the admin API: someone asks, the agent makes the page and shares it with them. While it works for a person it reaches only what both may open. Added API operations for the same: updateDatabase , updateBoard , readSheets , writeSheet , setPage , resolveComment . Added Connect your own AI app with a token (OpenCanvas Workspace). Make one under You › AI apps , with admin ai-token create or /api/ws/me/ai-tokens , and paste its configuration into the app; no sign-in screen. It can be read only, it expires, and WS_AI_TOKENS=off turns this off. Changed Signed callbacks without a callback token no longer send an empty Authorization: Bearer header.
+Security Unknown agent keys are limited for each address and no longer block apps that are connected; a limited request answers 429, and 503 when the host is down, instead of "invalid token". Added Agents as users (OpenCanvas Workspace). Accounts for your bots, made on the command line or with the admin API: someone asks, the agent makes the page and shares it with them. While it works for a person it reaches only what both may open. Added API operations for the same: updateDatabase , updateBoard , readSheets , writeSheet , setPage , resolveComment . Added Connect your own AI app with a token (OpenCanvas Workspace). Make one under You › AI apps , with admin ai-token create or /api/ws/me/ai-tokens , and paste its configuration into the app; no sign-in screen. It can be read only, it expires, and WS_AI_TOKENS=off turns this off. Changed Signed callbacks without a callback token no longer send an empty Authorization: Bearer header.
 
 ## 0.4.1 (2026-11-28)
 

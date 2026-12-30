@@ -156,6 +156,9 @@ async function run(scheme) {
   });
 
   await scene("templates", DESK, async (page) => {
+    // Offered on an empty page.
+    await page.goto("about:blank");
+    await page.goto(`${BASE}#demo&app=document&new=1&theme=${scheme}`);
     await page.getByRole("button", { name: "Templates" }).first().click();
     await page.getByText(/blank/i).first().waitFor({ timeout: 15_000 });
     await page.waitForTimeout(1200);

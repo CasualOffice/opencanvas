@@ -37,15 +37,14 @@ deployment's own TLS and proxy settings.
 
 ## Supported versions
 
-Fixes land on `main` and ship in the next 0.1.x patch release. The 0.1 line takes security fixes
-of any severity and P0/P1 bug fixes only ([docs/26 §3](docs/26-RELEASE-v0.1.0-SCOPE.md)); there
-are no other maintained release branches. Upgrade to the newest 0.1.x to get a fix.
+Fixes land on `main` and ship in the next release. Only the newest release is maintained; there are no
+maintenance branches for older ones. Upgrade to the newest release to get a fix.
 
 | Version | Supported | Notes |
 |---|---|---|
-| `0.1.x` | Best effort | No SLA ([release notes](docs/28-RELEASE-v0.1.0.md)) |
-| `0.1.0-alpha.1` | No | Upgrade to the newest `0.1.x` ([upgrade notes](docs/28-RELEASE-v0.1.0.md#upgrade-notes)) |
-| Untagged builds of `main` | No | Reproduce on the newest `0.1.x` or current `main` before reporting |
+| Newest `0.4.x` | Best effort | No SLA ([changelog](CHANGELOG.md)) |
+| Older releases | No | Upgrade to the newest release |
+| Untagged builds of `main` | No | Reproduce on the newest release or current `main` before reporting |
 
 ## Response expectations
 
@@ -53,12 +52,12 @@ Best effort, by the maintainers, with no SLA:
 
 - acknowledgement within 5 working days of a report through the channel above;
 - an assessment of severity and affected versions once the report is reproduced;
-- a fix on `main` and in the next 0.1.x release, with an advisory, for confirmed issues; critical
+- a fix on `main` and in the next release, with an advisory, for confirmed issues; critical
   issues (the list above) first;
 - credit in the advisory if you ask for it;
 - coordinated disclosure: 90 days, or until a fix ships if sooner.
 
-There is no backporting to older lines: a fix ships in the next 0.1.x release.
+There is no backporting to older lines: a fix ships in the next release.
 
 ## Hardening notes for operators
 
