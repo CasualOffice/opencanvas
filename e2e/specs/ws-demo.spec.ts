@@ -523,7 +523,7 @@ test("WSUX-24, WSUX-25: no page scrolls sideways at 320 px, and no table hides i
   const ctx = await browser.newContext({ viewport: { width: 320, height: 700 } });
   const page = await ctx.newPage();
   const bad: string[] = [];
-  for (const r of ["/", "/recent", "/favourites", "/trash", "/admin/members", "/admin/settings", "/inbox", "/me", "/w/w_general"]) {
+  for (const r of ["/", "/recent", "/favourites", "/trash", "/admin/members", "/admin/settings", "/inbox", "/me", "/me/security", "/me/ai-apps", "/w/w_general"]) {
     await page.goto(`${BASE}/workspace-demo/#${r}`);
     await page.waitForTimeout(300);
     const over = await page.evaluate(() => {
@@ -574,4 +574,67 @@ test("the sidebar collapses and opens from any page, and whiteboard files open w
   await expect(page.locator(".sb")).toBeHidden();
   // A sideways swipe cannot become browser Back: the page refuses horizontal overscroll.
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorX)).toBe("none");
+});
+
+// ---------- AP-12: the person's own pages ----------
+
+test("AP-12: You has three pages, and AI apps lists access, last use and end, and disconnects", async ({ page }) => {
+  await page.goto(`${BASE}/workspace-demo/#/me`);
+  const nav = page.getByRole("navigation", { name: "Your settings" });
+  await expect(nav.getByRole("link")).toHaveText(["Profile", "Sign-in and security", "AI apps"]);
+  await nav.getByRole("link", { name: "AI apps" }).click();
+  await expect(page).toHaveURL(/#\/me\/ai-apps$/);
+  const table = page.getByRole("table", { name: "Connected apps" });
+  await expect(table.getByRole("row", { name: /Laptop assistant/ })).toContainText("Read and write");
+  await expect(table.getByRole("row", { name: /Meeting notes/ })).toContainText(/Read only.*Ends in 5 days/);
+  await expect(table.getByRole("row", { name: /Old desktop/ })).toContainText("Ended");
+  // The demo has no server to connect to: the dialog says so and stays open.
+  await page.getByRole("button", { name: "Connect an app" }).click();
+  const dlg = page.getByRole("dialog", { name: "Connect an app" });
+  await dlg.getByRole("button", { name: "Continue" }).click();
+  await expect(dlg.getByRole("alert")).toHaveText("Name the app that will use it.");
+  await dlg.getByLabel("Name").fill("Work laptop");
+  await expect(dlg.getByRole("alert")).toHaveCount(0);
+  await dlg.getByRole("button", { name: "Continue" }).click();
+  await expect(dlg.getByRole("alert")).toContainText("Demo");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Actions for Old desktop" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  await page.getByRole("dialog", { name: "Disconnect Old desktop?" }).getByRole("button", { name: "Disconnect" }).click();
+  await expect(table.getByRole("row", { name: /Old desktop/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Connect an app" })).toBeFocused();
+});
+
+for (const scheme of ["light", "dark"] as const)
+  test(`AP-12: the You pages and the connect dialog pass axe (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const [r, h] of [["/me", "Profile"], ["/me/security", "Sign-in and security"], ["/me/ai-apps", "AI apps"]]) {
+      await page.goto(`${BASE}/workspace-demo/#${r}`);
+      await expect(page.getByRole("heading", { name: h, exact: true })).toBeVisible();
+      expect(await axe(page)).toEqual([]);
+    }
+    await page.getByRole("button", { name: "Connect an app" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+  });
+
+test("AP-12: a secondary button is not styled as a card, and nothing sits under the hide-sidebar button", async ({ page }) => {
+  await page.goto(`${BASE}/workspace-demo/#/me`);
+  const save = page.getByRole("button", { name: "Save" });
+  await expect(save).toHaveCSS("margin-bottom", "0px");
+  await expect(save).toHaveCSS("border-top-left-radius", "8px");
+  await expect(page.locator(".sb .org svg")).toHaveCount(0);
+});
+
+test("AP-12: on the phone a setting's text is not squeezed beside its field", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/workspace-demo/#/admin/settings`);
+  const box = await page.locator(".sec-r .m").first().boundingBox();
+  expect(box!.width).toBeGreaterThan(250);
+  // The apps are stacked here, so the table's column names go.
+  await page.goto(`${BASE}/workspace-demo/#/me/ai-apps`);
+  await expect(page.getByText("Laptop assistant")).toBeVisible();
+  await expect(page.locator(".ap-h")).toBeHidden();
+  await ctx.close();
 });

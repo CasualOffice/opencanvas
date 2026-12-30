@@ -15,7 +15,8 @@ import { createRoot } from "react-dom/client";
 import { api, ApiError, DEMO, installFake, type Card, type Me, type Space } from "./api";
 import { InviteSignup, LinkVisit, Reset, Setup, SignIn } from "./auth";
 import { FilePage, ShareDialog, VisitorPage } from "./file";
-import { Inbox, Members, MePage, SearchDialog, SettingsPage, TrashPage } from "./pages";
+import { MePage } from "./account";
+import { Inbox, Members, SearchDialog, SettingsPage, TrashPage } from "./pages";
 import { go, usePath } from "./router";
 import { AppCtx, Browse, defaultPlace, Dock, NewMenu, PhoneTop, Sidebar, TemplateDialog, type AppData } from "./shell";
 import { DialogHost, MenuHost, ToastHost } from "./ui";
@@ -120,7 +121,7 @@ function Shell({ me, path, onSignedOut }: { me: Me; path: string; onSignedOut: (
   if (file) main = <FilePage id={file} onToggleSidebar={() => setSbHidden((h) => !h)} onType={onFileType} />;
   else if (path === "/trash") main = <TrashPage />;
   else if (path === "/inbox") main = <Inbox />;
-  else if (path === "/me") main = <MePage />;
+  else if (path === "/me" || path.startsWith("/me/")) main = <MePage path={path} />;
   else if (path === "/admin/members") main = <Members />;
   else if (path === "/admin/settings") main = <SettingsPage />;
   else main = <Browse path={path} />;

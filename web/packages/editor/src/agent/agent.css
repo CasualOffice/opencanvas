@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Copyright 2026 CasualOffice */
+
+/* Agent pages (docs/prototypes/agent-pages). Bars and buttons are the assistant's. */
+.ProseMirror .ag-ph{display:flex;gap:.625rem;align-items:center;margin:.25rem 0 .625rem;padding:.75rem .875rem;border:1px dashed var(--line-2);border-radius:.625rem;color:var(--fg-2);font-family:var(--font);font-size:.875rem;line-height:1.4;user-select:none;cursor:default}
+.ProseMirror .ag-ph svg{flex:none;width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ProseMirror .ag-ph span{min-width:0;overflow-wrap:anywhere}
+.ProseMirror .ag-ph.now{border-color:var(--ai-line);background:var(--ai-soft);color:var(--ai)}
+.ProseMirror .ag-ph.now svg{animation:ai-sp 1.2s linear infinite}
+.ProseMirror .ag-tag{height:0;user-select:none}
+.ProseMirror .ag-tag::after{top:0}
+.ag-dot{flex:none;width:.5rem;height:.5rem;border-radius:50%;background:var(--ai)}
+@media print{.ProseMirror .ag-ph,.ProseMirror .ag-tag{display:none}}
+@media (prefers-reduced-motion:reduce){.ProseMirror .ag-ph.now svg{animation:none}}

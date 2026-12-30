@@ -149,6 +149,12 @@ async fn update_user(
             .fetch_one(&ws.db.pool)
             .await?;
     let before = ws.acl.get(&ws.db).await?;
+    if b.role.is_some() && crate::agents::is_agent(&ws, &uid).await? {
+        return Err(ApiError::bad(
+            "AGENT",
+            "An agent only has what is shared with it.",
+        ));
+    }
     if let Some(r) = &b.role {
         let r = Instance::parse(r)
             .ok_or_else(|| ApiError::bad("ROLE", "Roles are owner, admin, member or guest."))?;
@@ -183,7 +189,8 @@ async fn update_user(
                     "The last Owner can't be suspended.",
                 ));
             }
-            // Signed out everywhere at once; their canvases stay.
+            // Signed out everywhere at once, AI apps too; their canvases stay.
+            crate::ai_tokens::revoke_all(&ws, &uid).await?;
             sqlx::query("DELETE FROM sessions WHERE user_id = ?")
                 .bind(&uid)
                 .execute(&ws.db.pool)
@@ -211,10 +218,12 @@ async fn reset_link(
     Admin(me): Admin,
     Path(uid): Path<String>,
 ) -> ApiResult<Json<Value>> {
-    let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE id = ?")
-        .bind(&uid)
-        .fetch_one(&ws.db.pool)
-        .await?;
+    let exists: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM users WHERE id = ? AND id NOT IN (SELECT user_id FROM agents)",
+    )
+    .bind(&uid)
+    .fetch_one(&ws.db.pool)
+    .await?;
     if exists == 0 {
         return Err(ApiError::not_found());
     }

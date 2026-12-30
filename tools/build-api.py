@@ -358,11 +358,12 @@ BLOCKS = {
 
 # (OpenAPI tag, page slug, title, lede)
 RESOURCES = [
-    ("canvas", "canvas", "Canvas", "Read a whole canvas as JSON blocks, Markdown or a heading outline."),
+    ("canvas", "canvas", "Canvas", "Read a whole canvas as JSON blocks, Markdown or a heading outline, and set its title, icon and colour."),
     ("blocks", "blocks", "Blocks", "List, read and find blocks, and change them in one atomic batch."),
-    ("databases", "databases", "Databases", "Describe databases, query rows with filters and sorts, create databases and fields, and create or update rows."),
-    ("boards", "boards", "Boards", "Read a board's shapes and add shapes to a board."),
-    ("comments", "comments", "Comments", "List comment threads, start a thread on a block or reply to one."),
+    ("databases", "databases", "Databases", "Describe databases, query rows with filters and sorts, create databases and fields, create or update rows, and change fields, formulas and views."),
+    ("boards", "boards", "Boards", "Read a board's shapes, add shapes to a board, and change, move or delete them."),
+    ("sheets", "sheets", "Spreadsheets", "Read the values and formulas of a spreadsheet block, make one, and change cells, formats, rows and columns."),
+    ("comments", "comments", "Comments", "List comment threads, start a thread on a block, reply to one or resolve it."),
     ("members", "members", "Members", "The people with access to a canvas: id, name and detail, never an e-mail address."),
     ("files", "files", "Export and import", "Export a canvas, import Markdown, HTML or CSV into it, and convert files without a canvas."),
     ("automation", "automation", "Automation", "Rules stored in a canvas and run by the server on behalf of their owner: list, save, switch on or off, test and read the run history."),
@@ -406,7 +407,8 @@ def nav_title(o: dict) -> str:
                  "upsertRows": "Create or update rows", "addField": "Add a field", "readBoard": "Read shapes",
                  "addShapes": "Add shapes", "addComment": "Add a comment", "listComments": "List threads",
                  "listMembers": "List members", "listBlocks": "List blocks", "listDatabases": "List databases",
-                 "createDatabase": "Create a database",
+                 "createDatabase": "Create a database", "updateDatabase": "Change a database", "updateBoard": "Change shapes",
+                 "readSheets": "Read spreadsheets", "writeSheet": "Write a spreadsheet", "setPage": "Title, icon and colour", "resolveComment": "Resolve a thread",
                  "extract": "Extract search text", "search": "Search across canvases",
                  "listBacklinks": "List backlinks", "getGraph": "The link graph", "indexLinks": "Backfill the index", "deleteFileLinks": "Drop a file's links",
                  "listAutomations": "List rules", "saveAutomation": "Save a rule", "deleteAutomation": "Delete a rule",

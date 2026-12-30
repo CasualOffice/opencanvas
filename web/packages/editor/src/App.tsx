@@ -28,7 +28,8 @@ import { linkTarget } from "./editor/blockLink";
 import { installLiveHost } from "./live/state";
 import { META_ORIGIN, setMeta, useLastEdit, useMeta } from "./lib/meta";
 import { isMac } from "./lib/keys";
-import { aiAvailability, aiStore, openAssistant } from "./lib/assistant";
+import { aiAvailability, aiName, aiStore, openAssistant } from "./lib/assistant";
+import { useAgentWork } from "./lib/agentwork";
 import { usePeers, type Peer } from "./lib/presence";
 import { People, setPeople } from "./lib/people";
 import { connectCollab, fetchSession, readLaunch, SessionError, type Collab, type Session } from "./lib/session";
@@ -60,6 +61,7 @@ const UrlPrompt = lazy(() => import("./components/Dialogs").then((m) => ({ defau
 const ImportInto = lazy(() => import("./components/ImportInto").then((m) => ({ default: m.ImportInto })));
 const CsvImportDialog = lazy(() => loadDatabase().then((m) => ({ default: m.CsvImportDialog })));
 const AssistantRoot = lazy(() => import("./assistant/root"));
+const AgentRuns = lazy(() => import("./agent/AgentRuns"));
 const Shortcuts = lazy(() => import("./components/Shortcuts").then((m) => ({ default: m.Shortcuts })));
 // VH-01d: the version history panel, preview and changes (its own chunk, with its CSS).
 const HistoryRoot = lazy(() => import("./history/root"));
@@ -466,6 +468,7 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
   // docs/24 §10.2: the assistant shows only when the session's AI flag is on (or `?ai=1`, `#demo`).
   const ai = useMemo(() => aiAvailability(session, effectiveRole), [session, effectiveRole]);
   useEffect(() => aiStore.set(ai), [ai]);
+  const agentWork = useAgentWork(doc, awareness);
   // FC-10: "Import…" in the slash and "…" menus, behind the host's import flag.
   const impFormats = useMemo(() => importFormats(session, effectiveRole), [session, effectiveRole]);
   // docs/30 §7, frame 7b: editors see history by default; others only with the host's `history`
@@ -1134,7 +1137,7 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
       if (p.agent) {
         const el = scrollRef.current?.querySelector(".ai-touch, .ai-new");
         if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
-        else toast("The assistant is working on this canvas", { icon: "sparkles" });
+        else toast(`${p.name === "Assistant" ? "The assistant" : p.name} is working on this canvas`, { icon: "sparkles" });
         return;
       }
       if (following === p.id) {
@@ -1468,6 +1471,7 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
               onRetry={() => collab.sendControl({ t: "save" })}
               onShortcuts={() => setHelp(true)}
               onAssistant={ai.on ? openAssistant : undefined}
+              aiName={aiName(session)}
               onFind={editor ? () => openFind(false) : undefined}
               onSearchAll={searchOn ? () => setSearchAll(true) : undefined}
               onLinkedFrom={linksOn ? () => setSide((s) => (s === "links" ? null : "links")) : undefined}
@@ -1521,7 +1525,7 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
                     temporary={temporary}
                     lastEdit={lastEdit ?? (save.kind === "saved" ? save.at : null)}
                     lastEditBy={lastEditBy}
-                    peopleHere={peers.length}
+                    peopleHere={peers.filter((p) => !p.agent).length}
                     onEnter={() => editor?.commands.focus("start")}
                   />
                   <CanvasEditor
@@ -1691,7 +1695,12 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
           </div>
           {ai.on && editor ? (
             <Suspense fallback={null}>
-              <AssistantRoot editor={editor} collab={collab} demo={!!session.demo} me={me} people={() => people.pickable()} role={effectiveRole} compact={compact} hostName={hostName} />
+              <AssistantRoot editor={editor} collab={collab} demo={!!session.demo} me={me} people={() => people.pickable()} role={effectiveRole} compact={compact} hostName={hostName} name={aiName(session)} />
+            </Suspense>
+          ) : null}
+          {agentWork && editor ? (
+            <Suspense fallback={null}>
+              <AgentRuns editor={editor} collab={collab} meId={me.id} role={effectiveRole} compact={compact} suggestions={!ai.on} />
             </Suspense>
           ) : null}
           <Toasts />

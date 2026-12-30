@@ -253,6 +253,7 @@ impl Applier for ActorApplier {
                 run,
                 origin,
                 author,
+                call: None,
                 reply,
             })
             .map_err(|_| crate::ai::tools::ToolError::Unavailable("the room closed".into()))?;

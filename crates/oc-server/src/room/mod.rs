@@ -11,6 +11,7 @@ pub mod mentions;
 pub mod presence;
 pub mod protocol;
 mod remote;
+pub mod runs;
 
 pub use actor::{EPHEMERAL_CLOSED, MAX_PEERS, MAX_PEERS_LIMIT, recovering};
 pub use remote::RemoteOp;
@@ -147,7 +148,16 @@ pub(crate) enum Cmd {
         run: ToolFn,
         origin: String,
         author: String,
+        /// The MCP client behind the call, whose run it belongs to (docs/45 §4.3).
+        call: Option<runs::RunCall>,
         reply: oneshot::Sender<Result<serde_json::Value, crate::ai::tools::ToolError>>,
+    },
+    /// Stop, Keep or Undo all on an agent's run, by the editor `user`.
+    RunEnd {
+        run_id: String,
+        user: String,
+        op: runs::RunOp,
+        reply: oneshot::Sender<Result<serde_json::Value, String>>,
     },
     /// Host commit API: save now and answer once the host acknowledged (or it failed).
     Commit {
@@ -1024,6 +1034,18 @@ impl Rooms {
         origin: &str,
         run: ToolFn,
     ) -> Result<serde_json::Value, crate::ai::tools::ToolError> {
+        self.tool_as(host, grant, origin, run, None).await
+    }
+
+    /// [`Rooms::tool`] for an MCP client, as part of its run.
+    pub async fn tool_as(
+        &self,
+        host: &Arc<HostConfig>,
+        grant: &Grant,
+        origin: &str,
+        run: ToolFn,
+        call: Option<runs::RunCall>,
+    ) -> Result<serde_json::Value, crate::ai::tools::ToolError> {
         use crate::ai::tools::ToolError;
         let tx = match self.place(host, grant, true).await {
             Ok(Placement::Local(tx, _)) => tx,
@@ -1039,6 +1061,7 @@ impl Rooms {
             run,
             origin: origin.to_string(),
             author: grant.user.id.clone(),
+            call,
             reply,
         };
         if tx.send(cmd).is_err() {

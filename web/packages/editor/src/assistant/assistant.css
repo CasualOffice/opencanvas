@@ -67,6 +67,8 @@
 
 /* phone (Phone.dc.html): 44 px targets, 16 px inputs */
 .ai-pill.phone,.ai-review.phone{width:auto;left:.75rem;right:.75rem;bottom:calc(1.875rem + env(safe-area-inset-bottom,0px));transform:none;border-radius:.875rem;gap:.625rem;padding:.375rem .375rem .375rem .875rem}
+/* above the editing toolbar (3.5rem) while someone types */
+:root:has(.mbar) :is(.ai-pill,.ai-review).phone{bottom:calc(4rem + var(--kb,0px) + env(safe-area-inset-bottom,0px))}
 .ai-review.phone{gap:.375rem;flex-wrap:nowrap}
 .ai-pill.phone .ai-ptext,.ai-review.phone .ai-rt{font-size:.9375rem;flex-grow:1;white-space:normal}
 .ai-pill.phone .ai-b,.ai-review.phone .ai-b,.ai-phone .ai-b{font-size:.9375rem;height:2.75rem;padding:0 .875rem;border-radius:.625rem;justify-content:center;gap:.5rem}

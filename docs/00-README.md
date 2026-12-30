@@ -35,3 +35,4 @@
 | 38 | [v0.5 plan](38-ROADMAP-v0.5.md) | Plugins and a marketplace, backlinks, a knowledge graph, SDK extension points; ADRs 081–084 |
 | 39 | [Dependency updates](39-DEPENDENCY-UPDATES.md) | How third-party code is taken in, updated and accounted for (DEP-01) |
 | 40 | [OpenCanvas Workspace](40-WORKSPACE.md) | The first-party host: plan, owner decisions, ADR-085 |
+| 45 | [Agent pages](45-AGENT-PAGES.md) | Your own AI and agent users writing on a live page over MCP: findings, tools, connecting, safety, delivery; ADRs 087–091 |

@@ -157,20 +157,12 @@ fn text_node(s: &str) -> Value {
     json!({"type": "text", "text": s})
 }
 
-fn block(tag: &str, text: &str) -> Value {
+pub(crate) fn block(tag: &str, text: &str) -> Value {
     let inline = inline_markdown(text);
     if inline.is_empty() {
         json!({"type": tag})
     } else {
         json!({"type": tag, "content": inline})
-    }
-}
-
-fn plain_block(tag: &str, text: &str) -> Value {
-    if text.is_empty() {
-        json!({"type": tag})
-    } else {
-        json!({"type": tag, "content": [text_node(text)]})
     }
 }
 
@@ -214,6 +206,8 @@ fn inline_into(src: &str, marks: &[Value], out: &mut Vec<Value>, depth: usize) {
             buf.clear();
         }
     };
+    let mut links = None;
+    let mut unclosed = [false; 2];
     let mut i = 0;
     while i < src.len() {
         let rest = &src[i..];
@@ -270,20 +264,61 @@ fn inline_into(src: &str, marks: &[Value], out: &mut Vec<Value>, depth: usize) {
             continue;
         }
         if rest.starts_with('[')
-            && let Some(mid) = rest.find("](")
+            && let Some(mid) = links
+                .get_or_insert_with(|| labels(src))
+                .get(&i)
+                .map(|e| e - i)
             && let Some(close) = rest[mid + 2..].find(')')
         {
             let label = &rest[1..mid];
             let href = rest[mid + 2..mid + 2 + close].trim();
             flush(&mut buf, out);
-            if crate::export::safe_target(href) {
-                let link = json!({"type": "link", "attrs": {"href": href}});
-                inline_into(label, &with_mark(marks, link), out, depth + 1);
-            } else {
+            match crate::canvas_md::special_link(href, label) {
+                Some(crate::canvas_md::Special::Node(mut n)) => {
+                    if !marks.is_empty() {
+                        n["marks"] = Value::Array(marks.to_vec());
+                    }
+                    out.push(n);
+                }
+                Some(crate::canvas_md::Special::Mark(m)) => {
+                    inline_into(label, &with_mark(marks, m), out, depth + 1);
+                }
+                None if crate::export::safe_target(href) => {
+                    let link = json!({"type": "link", "attrs": {"href": href}});
+                    inline_into(label, &with_mark(marks, link), out, depth + 1);
+                }
                 // `javascript:` and friends never become links (SEC-16).
-                inline_into(label, marks, out, depth + 1);
+                None => inline_into(label, marks, out, depth + 1),
             }
             i += mid + 3 + close;
+            continue;
+        }
+        let tag = [
+            ("<u>", "</u>", "underline"),
+            ("<mark>", "</mark>", "highlight"),
+        ]
+        .iter()
+        .enumerate()
+        .find_map(|(n, (a, b, m))| {
+            let body = rest.strip_prefix(a).filter(|_| !unclosed[n])?;
+            let end = body.find(b);
+            // None from here on, so it is not looked for again.
+            unclosed[n] = end.is_none();
+            Some((a.len(), &body[..end?], b.len(), *m))
+        });
+        if let Some((a, body, b, m)) = tag {
+            flush(&mut buf, out);
+            inline_into(body, &with_mark(marks, json!({"type": m})), out, depth + 1);
+            i += a + body.len() + b;
+            continue;
+        }
+        if let Some(b) = ["\n", "<br>", "<br/>", "<br />"]
+            .iter()
+            .find(|b| rest.starts_with(**b))
+        {
+            flush(&mut buf, out);
+            out.push(json!({"type": "hardBreak"}));
+            i += b.len();
             continue;
         }
         let c = rest.chars().next().expect("non-empty");
@@ -291,6 +326,26 @@ fn inline_into(src: &str, marks: &[Value], out: &mut Vec<Value>, depth: usize) {
         i += c.len_utf8();
     }
     flush(&mut buf, out);
+}
+
+/// Where the label of each link in `src` ends: `[` to its `]`, when a `(` follows. One pass, so
+/// a line of `[[[…` stays cheap (SEC-29).
+fn labels(src: &str) -> HashMap<usize, usize> {
+    let (mut open, mut ends, mut skip) = (Vec::new(), HashMap::new(), false);
+    for (i, c) in src.char_indices() {
+        match c {
+            _ if skip => skip = false,
+            '\\' => skip = true,
+            '[' => open.push(i),
+            ']' => {
+                if let Some(at) = open.pop().filter(|_| src[i + 1..].starts_with('(')) {
+                    ends.insert(at, i);
+                }
+            }
+            _ => {}
+        }
+    }
+    ends
 }
 
 /// Position of the closing `delim` in `body` (a single `*` must not be half of `**`).
@@ -318,7 +373,7 @@ fn find_closing(body: &str, delim: &str) -> Option<usize> {
     None
 }
 
-fn table_cells(line: &str) -> Vec<String> {
+pub(crate) fn table_cells(line: &str) -> Vec<String> {
     let t = line.trim().trim_start_matches('|').trim_end_matches('|');
     let mut cells = Vec::new();
     let mut cur = String::new();
@@ -337,7 +392,7 @@ fn table_cells(line: &str) -> Vec<String> {
     cells
 }
 
-fn is_table_rule(line: &str) -> bool {
+pub(crate) fn is_table_rule(line: &str) -> bool {
     let cells = table_cells(line);
     !cells.is_empty()
         && cells.iter().all(|c| {
@@ -346,7 +401,7 @@ fn is_table_rule(line: &str) -> bool {
         })
 }
 
-fn table_json(header: &[String], rows: &[Vec<String>]) -> Value {
+pub(crate) fn table_json(header: &[String], rows: &[Vec<String>]) -> Value {
     let row = |cells: &[String], tag: &str| {
         let mut cells: Vec<Value> = cells
             .iter()
@@ -363,139 +418,18 @@ fn table_json(header: &[String], rows: &[Vec<String>]) -> Value {
     json!({"type": "table", "content": out})
 }
 
-fn list_item(item_tag: &str, text: &str, checked: Option<bool>) -> Value {
-    let mut v = json!({"type": item_tag, "content": [block("paragraph", text)]});
-    if let Some(c) = checked {
-        v["attrs"] = json!({"checked": c});
-    }
-    v
-}
-
-/// A small, line-based markdown reader: headings, lists, task lists, quotes, code, rules, paragraphs.
+/// Markdown as a document: Canvas Markdown ([`crate::canvas_md`]), which ordinary Markdown is
+/// part of.
 pub fn markdown_to_json(src: &str) -> Value {
-    let mut out: Vec<Value> = Vec::new();
-    let mut para: Vec<&str> = Vec::new();
-    let mut lines = src.lines().peekable();
-    let flush = |para: &mut Vec<&str>, out: &mut Vec<Value>| {
-        if !para.is_empty() {
-            out.push(block("paragraph", &para.join(" ")));
-            para.clear();
-        }
-    };
-    let push_item = |out: &mut Vec<Value>, list: &str, item: Value| {
-        if let Some(last) = out.last_mut().filter(|l| l["type"] == list) {
-            last["content"]
-                .as_array_mut()
-                .expect("list content")
-                .push(item);
-        } else {
-            out.push(json!({"type": list, "content": [item]}));
-        }
-    };
-    while let Some(raw) = lines.next() {
-        let line = raw.trim_end();
-        let t = line.trim_start();
-        if let Some(lang) = t.strip_prefix("```") {
-            flush(&mut para, &mut out);
-            let mut code = Vec::new();
-            for l in lines.by_ref() {
-                if l.trim_start().starts_with("```") {
-                    break;
-                }
-                code.push(l);
-            }
-            let mut v = plain_block("codeBlock", &code.join("\n"));
-            v["attrs"] = json!({"language": if lang.trim().is_empty() { Value::Null } else { lang.trim().into() }});
-            out.push(v);
-        } else if t.is_empty() {
-            flush(&mut para, &mut out);
-        } else if t.starts_with('|') && lines.peek().is_some_and(|n| is_table_rule(n)) {
-            flush(&mut para, &mut out);
-            let header = table_cells(t);
-            lines.next();
-            let mut rows = Vec::new();
-            while let Some(n) = lines.peek().filter(|n| n.trim_start().starts_with('|')) {
-                rows.push(table_cells(n));
-                lines.next();
-            }
-            out.push(table_json(&header, &rows));
-        } else if let Some((level, rest)) = heading(t) {
-            flush(&mut para, &mut out);
-            let mut v = block("heading", rest);
-            v["attrs"] = json!({"level": level});
-            out.push(v);
-        } else if t == "---" || t == "***" || t == "___" {
-            flush(&mut para, &mut out);
-            out.push(json!({"type": "horizontalRule"}));
-        } else if let Some(rest) = t
-            .strip_prefix("> ")
-            .or_else(|| t.strip_prefix('>').filter(|r| r.is_empty()))
-        {
-            flush(&mut para, &mut out);
-            let p = block("paragraph", rest);
-            if let Some(last) = out.last_mut().filter(|l| l["type"] == "blockquote") {
-                last["content"]
-                    .as_array_mut()
-                    .expect("quote content")
-                    .push(p);
-            } else {
-                out.push(json!({"type": "blockquote", "content": [p]}));
-            }
-        } else if let Some((checked, rest)) = task(t) {
-            flush(&mut para, &mut out);
-            push_item(
-                &mut out,
-                "taskList",
-                list_item("taskItem", rest, Some(checked)),
-            );
-        } else if let Some(rest) = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")) {
-            flush(&mut para, &mut out);
-            push_item(&mut out, "bulletList", list_item("listItem", rest, None));
-        } else if let Some(rest) = ordered(t) {
-            flush(&mut para, &mut out);
-            push_item(&mut out, "orderedList", list_item("listItem", rest, None));
-        } else if let Some((alt, src)) = image_line(t) {
-            flush(&mut para, &mut out);
-            if crate::export::safe_target(src) {
-                out.push(json!({"type": "image", "attrs": {"src": src, "alt": alt}}));
-            } else if !alt.is_empty() {
-                para.push(alt);
-            }
-        } else {
-            para.push(t);
-        }
-    }
-    flush(&mut para, &mut out);
-    json!({"type": "doc", "content": out})
+    json!({"type": "doc", "content": crate::canvas_md::parse(src)})
 }
 
-fn image_line(t: &str) -> Option<(&str, &str)> {
-    let rest = t.strip_prefix("![")?.strip_suffix(')')?;
-    let (alt, src) = rest.split_once("](")?;
-    Some((alt, src.trim()))
-}
-
-fn heading(t: &str) -> Option<(u8, &str)> {
+pub(crate) fn heading(t: &str) -> Option<(u8, &str)> {
     let hashes = t.chars().take_while(|c| *c == '#').count();
     let rest = t.get(hashes..)?.strip_prefix(' ')?;
     (1..=6)
         .contains(&hashes)
         .then(|| (hashes.min(3) as u8, rest.trim()))
-}
-
-fn task(t: &str) -> Option<(bool, &str)> {
-    let rest = t.strip_prefix("- [").or_else(|| t.strip_prefix("* ["))?;
-    let (mark, rest) = rest.split_at_checked(1)?;
-    let rest = rest.strip_prefix("] ")?;
-    Some((mark.eq_ignore_ascii_case("x"), rest))
-}
-
-fn ordered(t: &str) -> Option<&str> {
-    let digits = t.chars().take_while(char::is_ascii_digit).count();
-    if digits == 0 {
-        return None;
-    }
-    t[digits..].strip_prefix(". ")
 }
 
 /// Fills an empty doc from markdown text.

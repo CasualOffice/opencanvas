@@ -7,6 +7,8 @@ import type { Role } from "@opencanvas/ui";
 import { createStore } from "./store";
 
 export type AiMode = "edit" | "comment" | "answer";
+/** What AI is called here: `[host.ai] name`, else "Assistant". */
+export const aiName = (session: { ai?: { name?: unknown } | null }): string => (typeof session.ai?.name === "string" && session.ai.name) || "Assistant";
 export interface AiFlag {
   on: boolean;
   modes: AiMode[];

@@ -18,8 +18,8 @@ use std::sync::Arc;
 use axum::http::{HeaderMap, header};
 
 use crate::SharedState;
-use crate::ai::HostAi;
 use crate::ai::tools::{Scope, ToolCtx, ToolError, WriteMode};
+use crate::ai::{HostAi, shown_name};
 use crate::grant::{FileRef, Grant, Perms, Role, User, derive_color, room_id};
 use crate::hosts::HostConfig;
 use crate::jwt::{JwtError, McpClaims};
@@ -67,6 +67,14 @@ pub struct Principal {
     /// Host key only: the bearer the host wants on callbacks made for this call. Never a
     /// client's token (docs/24 §7.1 rule 3).
     pub callback_token: String,
+    /// The registered app's name, from the token.
+    pub client: Option<String>,
+    /// `canvas:create`: may make new pages.
+    pub can_create: bool,
+    /// The caller is an agent with its own account (docs/45 §5A, ADR-091).
+    pub agent: bool,
+    /// The person an agent works for in this call. Its reach is what both may open.
+    pub asker: Option<String>,
 }
 
 /// Why a request is not authenticated (401) or not allowed at all (403).
@@ -210,6 +218,10 @@ impl Principal {
             all_files: true,
             client_id: None,
             callback_token: crate::routes::callback_token_of(headers),
+            client: None,
+            can_create: false,
+            agent: false,
+            asker: None,
         })
     }
 
@@ -284,6 +296,10 @@ impl Principal {
             all_files,
             client_id: claims.client_id,
             callback_token: String::new(),
+            client: claims.client_name,
+            can_create: scopes.contains(&"canvas:create"),
+            agent: claims.agent,
+            asker: None,
         })
     }
 
@@ -292,6 +308,47 @@ impl Principal {
         match self.via {
             Via::McpToken => format!("mcp:{}", self.client_id.as_deref().unwrap_or("client")),
             _ => format!("api:{}", self.sub),
+        }
+    }
+
+    /// How the app behind the call is shown: `[host.ai] name`, else the registered name, else its
+    /// id. An agent account is a person's colleague with a name of its own, which stays.
+    pub fn client_name(&self) -> String {
+        let set = (!self.agent).then(|| HostAi(&self.host).name()).flatten();
+        set.or_else(|| self.client.as_deref().and_then(shown_name))
+            .or_else(|| self.client_id.as_deref().and_then(shown_name))
+            .unwrap_or_else(|| "AI app".into())
+    }
+
+    /// An agent account's role on a file (docs/45 §5A.4): never more than the person it works
+    /// for has. Without naming that person it reaches only the pages it made itself.
+    async fn agent_role(
+        &self,
+        state: &SharedState,
+        file_id: &str,
+    ) -> Result<Option<Role>, ToolError> {
+        let ask = async |user: &str| {
+            let a = state.host.access_detail(&self.host, file_id, user).await;
+            a.map_err(|e| {
+                tracing::warn!(host = %self.host.id, error = %e, "host access check failed");
+                ToolError::Internal("the host access check failed".into())
+            })?
+            .ok_or_else(|| {
+                ToolError::Forbidden("agent accounts need a host with an /access callback".into())
+            })
+        };
+        let own = ask(&self.sub).await?;
+        let Some(role) = own.role else {
+            return Ok(None);
+        };
+        match self.asker.as_deref() {
+            Some(asker) => Ok(ask(asker).await?.role.map(|r| min_role(role, r))),
+            None if own.owner => Ok(Some(role)),
+            None => Err(ToolError::Forbidden(
+                "ASKER_REQUIRED: say who you are doing this for: send their person id as `asker` \
+                 (from agent_inbox or people_find). Without it you can only use pages you made."
+                    .into(),
+            )),
         }
     }
 
@@ -322,6 +379,9 @@ impl Principal {
         state: &SharedState,
         file_id: &str,
     ) -> Result<Option<Role>, ToolError> {
+        if self.agent {
+            return self.agent_role(state, file_id).await;
+        }
         let answer = state
             .host
             .access(&self.host, file_id, &self.sub)
@@ -416,6 +476,11 @@ impl Principal {
             user: self.grant(state, file_id).await?,
             origin: self.origin(),
             mode_default: self.mode_default(),
+            agent: (self.via == Via::McpToken).then(|| crate::room::runs::AgentInfo {
+                client_id: self.client_id.clone().unwrap_or_else(|| "client".into()),
+                client: self.client_name(),
+                account: self.agent,
+            }),
         })
     }
 }

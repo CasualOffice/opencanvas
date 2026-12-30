@@ -97,6 +97,25 @@ pub fn doc_json(doc: &Doc) -> Value {
     oc_model::doc_to_json(doc)
 }
 
+/// SDK blocks with the data they keep in the `ext` root, so that it can be written back.
+fn with_data(d: &Value, n: &mut Value) {
+    if n["type"] == oc_model::ext::NODE
+        && let Some(x) = n["attrs"]["dataId"]
+            .as_str()
+            .and_then(|id| d["ext"].get(id))
+    {
+        n["data"] = x.clone();
+    }
+    for c in n
+        .get_mut("content")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        with_data(d, c);
+    }
+}
+
 fn usize_in(input: &Value, key: &str, default: usize, max: usize) -> usize {
     input[key]
         .as_u64()
@@ -138,6 +157,34 @@ pub fn canvas_read(doc: &Doc, input: &Value) -> Result<Value, ToolError> {
                 .iter()
                 .map(|b| json!({"blockId": block_id(b.node), "type": b.node["type"], "rev": rev(b.node)}))
                 .collect();
+        }
+        "annotated" => {
+            let mut nodes: Vec<Value> = blocks.iter().map(|b| b.node.clone()).collect();
+            nodes.iter_mut().for_each(|n| with_data(&d, n));
+            let note = |n: &Value| {
+                block_id(n).map(|id| {
+                    let real = blocks.iter().find(|b| block_id(b.node) == Some(id));
+                    format!(
+                        "<!-- block:{id} rev:{} -->",
+                        rev(real.map_or(n, |b| b.node))
+                    )
+                })
+            };
+            // Whole blocks only: half a block could not be written back.
+            let mut md = String::new();
+            for n in &nodes {
+                let one = oc_model::canvas_md::write(std::slice::from_ref(n), &note);
+                if !md.is_empty() && md.len() + one.len() > max_chars {
+                    out["truncated"] = json!(true);
+                    out["nextBlockId"] = json!(block_id(n));
+                    break;
+                }
+                if !one.is_empty() {
+                    md.push_str(if md.is_empty() { "" } else { "\n\n" });
+                    md.push_str(&one);
+                }
+            }
+            out["markdown"] = json!(md);
         }
         "json" => {
             out["blocks"] = blocks
@@ -226,11 +273,19 @@ pub fn canvas_find(doc: &Doc, input: &Value) -> Result<Value, ToolError> {
     Ok(wrap(json!({"matches": matches})))
 }
 
-fn database<'a>(d: &'a Value, db_id: &str) -> Result<&'a Value, ToolError> {
+pub(super) fn database<'a>(d: &'a Value, db_id: &str) -> Result<&'a Value, ToolError> {
     d["databases"]
         .get(db_id)
         .filter(|v| v.is_object())
         .ok_or_else(|| ToolError::NotFound(format!("no database {db_id:?}")))
+}
+
+/// `formula`, `relation` and `rollup` only where a field has one.
+fn without_nulls(mut f: Value) -> Value {
+    if let Some(o) = f.as_object_mut() {
+        o.retain(|k, v| !(v.is_null() && ["formula", "relation", "rollup"].contains(&k.as_str())));
+    }
+    f
 }
 
 pub fn db_describe(doc: &Doc, input: &Value) -> Result<Value, ToolError> {
@@ -251,9 +306,12 @@ pub fn db_describe(doc: &Doc, input: &Value) -> Result<Value, ToolError> {
                 "fields": db["fields"].as_array().map(|f| f.iter().map(|f| json!({
                     "id": f["id"], "name": f["name"], "type": f["type"],
                     "options": f["options"], "description": f["description"],
-                })).collect::<Vec<_>>()).unwrap_or_default(),
+                    "formula": f["formula"], "relation": f["rel"], "rollup": f["roll"],
+                })).map(without_nulls).collect::<Vec<_>>()).unwrap_or_default(),
                 "rowCount": db["rows"].as_object().map_or(0, |r| r.len()),
                 "views": db["views"].as_object().map(|v| v.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),
+                "shownView": db["view"],
+                "viewSettings": db["views"],
             })
         })
         .collect();
@@ -276,7 +334,7 @@ pub fn field_id(db: &Value, key: &str) -> Option<String> {
         .and_then(|f| f["id"].as_str().map(str::to_string))
 }
 
-fn cell_text(v: &Value) -> String {
+pub(super) fn cell_text(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Null => String::new(),
@@ -428,12 +486,46 @@ pub fn board_read(doc: &Doc, input: &Value) -> Result<Value, ToolError> {
         .iter()
         .filter_map(|id| shapes.get(id).map(|s| (id, s)))
         .map(|(id, s)| {
-            json!({"id": id, "kind": s["type"], "text": s["text"], "x": s["x"], "y": s["y"],
+            let kind = if s["kind"].is_string() {
+                &s["kind"]
+            } else {
+                &s["type"]
+            };
+            let mut v = json!({"id": id, "kind": kind, "text": s["text"], "x": s["x"], "y": s["y"],
                 "w": s["w"], "h": s["h"], "tone": s["fill"],
-                "from": s["start"]["shapeId"], "to": s["end"]["shapeId"]})
+                "from": s["start"]["shapeId"], "to": s["end"]["shapeId"]});
+            // The rest under its stored names, as `board_update` takes it.
+            let short = [
+                "text",
+                "x",
+                "y",
+                "w",
+                "h",
+                "fill",
+                "kind",
+                "type",
+                "kindVersion",
+            ];
+            let mut more = s.as_object().cloned().unwrap_or_default();
+            more.retain(|k, _| !short.contains(&k.as_str()));
+            if more
+                .get("src")
+                .and_then(Value::as_str)
+                .is_some_and(|x| x.len() > 2_000)
+            {
+                more.insert("src".into(), json!("(an image inside the page)"));
+            }
+            if !more.is_empty() {
+                v["more"] = Value::Object(more);
+            }
+            v
         })
         .collect();
-    Ok(wrap(json!({"boardId": board_id, "shapes": list})))
+    let mut out = json!({"boardId": board_id, "shapes": list});
+    if board["name"].is_string() {
+        out["name"] = board["name"].clone();
+    }
+    Ok(wrap(out))
 }
 
 pub fn comment_list(doc: &Doc, input: &Value) -> Result<Value, ToolError> {

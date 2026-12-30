@@ -60,7 +60,7 @@ test.afterAll(() => {
 
 const newFile = async (page: Page, type: string) => {
   await page.goto(`${BASE}/ws/`);
-  await page.getByRole("button", { name: "New" }).first().click();
+  await page.getByRole("button", { name: "New", exact: true }).first().click();
   await expect(page.getByRole("menu", { name: "New" })).toBeVisible();
   await page.getByRole("menuitem", { name: new RegExp(`^${type}`) }).click();
   await expect(page.locator(".file-page")).toBeVisible();
@@ -97,7 +97,7 @@ test.describe("signed in", () => {
   });
 
   test("the New menu offers the four file types (13a)", async ({ page }) => {
-    await page.getByRole("button", { name: "New" }).first().click();
+    await page.getByRole("button", { name: "New", exact: true }).first().click();
     const items = page.getByRole("menu", { name: "New" }).getByRole("menuitem");
     await expect(items.nth(0)).toContainText("Document");
     await expect(items.nth(1)).toContainText("Spreadsheet");
@@ -134,7 +134,7 @@ test.describe("signed in", () => {
     await cdp.send("WebAuthn.addVirtualAuthenticator", {
       options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
     });
-    await page.goto(`${BASE}/ws/me`);
+    await page.goto(`${BASE}/ws/me/security`);
     await page.getByRole("button", { name: "Add a passkey" }).click();
     await expect(page.locator(".sec-r", { hasText: "Added" }).first()).toBeVisible();
     await page.locator("main").getByRole("button", { name: "Sign out", exact: true }).click();
@@ -148,12 +148,49 @@ test.describe("signed in", () => {
     await expect(page.locator(".sb-f .who b")).toHaveText("Priya Nair");
   });
 
+  test("connect an AI app: the copied configuration works, the page says so, and disconnecting ends it (AP-12)", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto(`${BASE}/ws/me/ai-apps`);
+    await expect(page.getByText("No apps connected")).toBeVisible();
+    await page.getByRole("button", { name: "Connect an app" }).click();
+    await page.getByLabel("Name").fill("Laptop assistant");
+    await page.getByText("Read only", { exact: true }).click();
+    await page.getByRole("button", { name: "30 days" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    const dlg = page.getByRole("dialog", { name: "Add it to Laptop assistant" });
+    await expect(dlg.getByRole("status")).toHaveText("Waiting for the app to connect");
+    await dlg.getByRole("button", { name: "Copy" }).click();
+    const conf = JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).mcpServers.opencanvas;
+    // A stray click beside the dialog must not lose a token that is shown only once.
+    await page.mouse.click(5, 5);
+    await expect(dlg).toBeVisible();
+    const list = () =>
+      fetch(conf.url, {
+        method: "POST",
+        headers: { ...conf.headers, "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+    const r = await list();
+    expect(r.status).toBe(200);
+    expect(await r.text()).not.toContain('"canvas_create"');
+    await expect(dlg.getByRole("status")).toHaveText("Connected", { timeout: 10_000 });
+    await dlg.getByRole("button", { name: "Done" }).click();
+    const row = page.getByRole("row", { name: /Laptop assistant/ });
+    await expect(row).toContainText("Read only");
+    await expect(page.locator("body")).not.toContainText("ocp_");
+    await page.getByRole("button", { name: "Actions for Laptop assistant" }).click();
+    await page.getByRole("menuitem", { name: "Disconnect" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+    await expect(page.getByText("No apps connected")).toBeVisible();
+    expect(await page.evaluate(() => fetch("/api/ws/me/ai-tokens").then((x) => x.json()).then((x) => x.tokens.length))).toBe(0);
+  });
+
   test("the phone layout has the bottom bar (10a)", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${BASE}/ws/`);
     const dock = page.getByRole("navigation", { name: "Main" });
     await expect(dock).toBeVisible();
-    await expect(dock.getByRole("button", { name: "New" })).toBeVisible();
+    await expect(dock.getByRole("button", { name: "New", exact: true })).toBeVisible();
     await expect(page.locator(".app > .sb")).toBeHidden();
   });
 });

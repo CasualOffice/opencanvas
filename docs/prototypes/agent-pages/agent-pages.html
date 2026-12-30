@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent pages prototype</title>
+<meta name="claude:search" content="Clickable prototype of two ways AI works on a live OpenCanvas page: your own AI writing as you, and an agent that is its own user, makes a page you asked for and shares it with you. Play the page filling section by section, stop or undo the agent, review its suggested changes, reply in a comment thread, and walk through connecting an app and giving consent.">
+<!-- SPDX-License-Identifier: Apache-2.0 · Copyright 2026 CasualOffice · design prototype, not product code -->
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&display=swap" rel="stylesheet">
+<style>
+:root{
+  --page:#f1f1ef; --app:#ffffff; --panel:#fbfbfa; --sunk:#f4f4f2; --pop:#ffffff;
+  --hover:rgba(24,24,32,.045); --press:rgba(24,24,32,.08);
+  --line:rgba(24,24,32,.085); --line-2:rgba(24,24,32,.15);
+  --fg:#18181b; --fg-2:#55555e; --fg-3:#8b8b95; --fg-4:#b3b3bb;
+  --accent:#2a5ad7; --accent-soft:#ecf1fd; --accent-ring:rgba(42,90,215,.28); --accent-fg:#ffffff;
+  --gray-bg:#efefed; --gray-fg:#55555c; --blue-bg:#e6eefd; --blue-fg:#2350c8; --amber-bg:#fcf0d9; --amber-fg:#8f5300;
+  --green-bg:#e2f3e8; --green-fg:#17703f; --red-bg:#fde6e6; --red-fg:#b12424; --purple-bg:#efe8fd; --purple-fg:#6538c4; --pink-bg:#fce6f0; --pink-fg:#ad2c66;
+  --u0:#2a5ad7; --u1:#7a45f0; --u2:#e5602a; --u3:#0e9a78; --u4:#d63f78;
+  --ai:#7a45f0; --ai-on:#ffffff; --ai-soft:#f3eefe; --ai-line:rgba(122,69,240,.45);
+  --sticky-y:#fdeaa0; --sticky-p:#fbd0de; --sticky-b:#cfe3fb; --sticky-g:#d3f0dd; --sticky-fg:#29251a;
+  --sh-1:0 1px 2px rgba(20,20,30,.05);
+  --sh-card:0 1px 2px rgba(20,20,30,.04), 0 8px 24px -12px rgba(20,20,30,.12);
+  --sh-pop:0 0 0 1px rgba(24,24,32,.07), 0 16px 40px -12px rgba(20,20,30,.22), 0 4px 10px -4px rgba(20,20,30,.08);
+  --sh-frame:0 0 0 1px rgba(24,24,32,.06), 0 30px 80px -40px rgba(20,20,30,.35);
+  --sh-edge:6px 0 8px -6px rgba(20,20,30,.18);
+  --font:"Geist", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono:"Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --ease:cubic-bezier(.32,.72,0,1);
+  --r-s:.375rem; --r:.625rem; --r-l:.875rem;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --page:#0b0b0d; --app:#141417; --panel:#18181c; --sunk:#1d1d22; --pop:#1f1f24;
+  --hover:rgba(255,255,255,.05); --press:rgba(255,255,255,.09);
+  --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.14);
+  --fg:#ededf0; --fg-2:#a9a9b4; --fg-3:#787883; --fg-4:#55555e;
+  --accent:#86a5ff; --accent-soft:#1c2440; --accent-ring:rgba(134,165,255,.35); --accent-fg:#0b1022;
+  --gray-bg:#26262b; --gray-fg:#b7b7c0; --blue-bg:#1a2746; --blue-fg:#94b2ff; --amber-bg:#352710; --amber-fg:#f3be66;
+  --green-bg:#14301f; --green-fg:#72d79d; --red-bg:#3a1719; --red-fg:#ff9c9c; --purple-bg:#2a2045; --purple-fg:#c0a6ff; --pink-bg:#3a172a; --pink-fg:#ff9fcb;
+  --u0:#86a5ff; --u1:#a585ff; --u2:#ff8a57; --u3:#3fcfa6; --u4:#ff72a6;
+  --ai:#b49aff; --ai-on:#160d33; --ai-soft:#221b38; --ai-line:rgba(180,154,255,.5);
+  --sticky-y:#e9d47c; --sticky-p:#e9a9bf; --sticky-b:#a7c8ee; --sticky-g:#a8d9b9; --sticky-fg:#1e1b12;
+  --sh-1:0 1px 2px rgba(0,0,0,.4);
+  --sh-card:0 1px 2px rgba(0,0,0,.3), 0 8px 24px -12px rgba(0,0,0,.6);
+  --sh-pop:0 0 0 1px rgba(255,255,255,.08), 0 18px 44px -12px rgba(0,0,0,.7);
+  --sh-frame:0 0 0 1px rgba(255,255,255,.07), 0 30px 80px -40px rgba(0,0,0,.8);
+  --sh-edge:6px 0 10px -6px rgba(0,0,0,.75);
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --page:#0b0b0d; --app:#141417; --panel:#18181c; --sunk:#1d1d22; --pop:#1f1f24;
+  --hover:rgba(255,255,255,.05); --press:rgba(255,255,255,.09);
+  --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.14);
+  --fg:#ededf0; --fg-2:#a9a9b4; --fg-3:#787883; --fg-4:#55555e;
+  --accent:#86a5ff; --accent-soft:#1c2440; --accent-ring:rgba(134,165,255,.35); --accent-fg:#0b1022;
+  --gray-bg:#26262b; --gray-fg:#b7b7c0; --blue-bg:#1a2746; --blue-fg:#94b2ff; --amber-bg:#352710; --amber-fg:#f3be66;
+  --green-bg:#14301f; --green-fg:#72d79d; --red-bg:#3a1719; --red-fg:#ff9c9c; --purple-bg:#2a2045; --purple-fg:#c0a6ff; --pink-bg:#3a172a; --pink-fg:#ff9fcb;
+  --u0:#86a5ff; --u1:#a585ff; --u2:#ff8a57; --u3:#3fcfa6; --u4:#ff72a6;
+  --ai:#b49aff; --ai-on:#160d33; --ai-soft:#221b38; --ai-line:rgba(180,154,255,.5);
+  --sticky-y:#e9d47c; --sticky-p:#e9a9bf; --sticky-b:#a7c8ee; --sticky-g:#a8d9b9; --sticky-fg:#1e1b12;
+  --sh-1:0 1px 2px rgba(0,0,0,.4);
+  --sh-card:0 1px 2px rgba(0,0,0,.3), 0 8px 24px -12px rgba(0,0,0,.6);
+  --sh-pop:0 0 0 1px rgba(255,255,255,.08), 0 18px 44px -12px rgba(0,0,0,.7);
+  --sh-frame:0 0 0 1px rgba(255,255,255,.07), 0 30px 80px -40px rgba(0,0,0,.8);
+  --sh-edge:6px 0 10px -6px rgba(0,0,0,.75);
+  color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;background:var(--page);color:var(--fg);font:15px/1.6 var(--font);display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.b{height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;font-size:13px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;white-space:nowrap}
+.b:hover{background:var(--hover)}.b.o{box-shadow:inset 0 0 0 1px var(--line-2)}.b.p{background:var(--ai);color:var(--ai-on)}.b.k{background:var(--accent);color:var(--accent-fg)}.b.p:hover,.b.k:hover{filter:brightness(1.08)}
+.b:disabled{opacity:.45;cursor:default}
+.mut{color:var(--fg-2)}.sm{font-size:13px}
+#top{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;padding:8px 16px;background:var(--fg);color:var(--app)}
+#top strong{font-weight:600;font-size:14px}#tabs{display:flex;gap:2px;overflow-x:auto}
+#top .b{color:inherit;flex:none}#top .b:hover{background:color-mix(in srgb,var(--app) 14%,transparent)}#top .b[aria-pressed=true]{background:var(--app);color:var(--fg)}
+#opts{margin-left:auto;display:flex;gap:2px;overflow-x:auto}
+#stage{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);background:var(--app)}
+#stage.solo{grid-template-columns:minmax(0,1fr)}
+#chat{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+#chat h2{font-size:13px;font-weight:600;margin:0;padding:15px 16px;border-bottom:1px solid var(--line)}
+#log{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px;font-size:14px}
+.me{align-self:flex-end;background:var(--sunk);padding:8px 12px;border-radius:14px;max-width:90%}
+.call{border-radius:9px;box-shadow:inset 0 0 0 1px var(--line-2);background:var(--app);padding:7px 10px;font:12px/1.5 var(--mono);overflow-wrap:anywhere}.call span{color:var(--fg-2);display:block}
+.lnk{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--app);box-shadow:var(--sh-card),inset 0 0 0 1px var(--line);font-weight:500}
+#play{border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:6px;align-items:center}#play input{flex:1;accent-color:var(--ai)}
+#ed{display:flex;flex-direction:column;min-height:0;position:relative}
+#bar{display:flex;align-items:center;gap:8px;height:52px;padding:0 16px;border-bottom:1px solid var(--line);flex:none}#bar b{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:600;box-shadow:0 0 0 2px var(--app);margin-left:-2px;flex:none}.av.ai{background:var(--ai);color:var(--ai-on)}
+#doc{flex:1;overflow:auto;padding:36px 24px 130px;scroll-behavior:smooth}#pg{max-width:720px;margin:auto}
+#pg h1{font-size:34px;line-height:1.15;letter-spacing:-.02em;font-weight:600;margin:0 0 4px}#pg h2{font-size:20px;font-weight:600;margin:30px 0 8px;line-height:1.3}#pg p{margin:0 0 10px}
+.sec{position:relative;border-radius:10px}.ph{display:flex;gap:10px;align-items:center;color:var(--fg-2);font-size:14px;padding:12px 14px;border-radius:10px;border:1px dashed var(--line-2)}
+.ph.now{border-color:var(--ai-line);background:var(--ai-soft);color:var(--ai)}.ph.now svg{animation:sp 1.2s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.new{padding:8px 12px;margin:0 -12px;box-shadow:0 0 0 1.5px var(--ai-line),0 0 0 6px var(--ai-soft);animation:in .4s var(--ease)}@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.tag{position:absolute;top:-22px;right:0;background:var(--ai);color:var(--ai-on);font-size:12px;font-weight:500;line-height:20px;padding:0 8px;border-radius:6px 6px 0 6px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid var(--line-2);padding:7px 10px;text-align:left}th{background:var(--sunk);font-weight:500}.n{text-align:right;font-variant-numeric:tabular-nums}
+.co{display:flex;gap:10px;background:var(--amber-bg);color:var(--amber-fg);border-radius:10px;padding:12px 14px}.co svg{margin-top:4px}
+.tk{display:flex;gap:10px;align-items:flex-start;margin:6px 0}.tk input{margin-top:5px;accent-color:var(--accent)}
+.fl{position:absolute;left:50%;transform:translateX(-50%);bottom:22px;background:var(--pop);box-shadow:var(--sh-pop);border-radius:14px;padding:7px 7px 7px 16px;display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;width:max-content;max-width:calc(100% - 24px);font-size:13.5px}.fl .t{flex:1 1 auto}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ai)}
+del{color:var(--fg-2)}ins{text-decoration:none;color:var(--ai);background:var(--ai-soft);border-bottom:1.5px solid var(--ai-line);padding:1px 3px;border-radius:3px}
+.sg{position:relative;padding:10px 12px;margin:0 -12px 10px;border-radius:10px}.sg.on{box-shadow:0 0 0 2px var(--ai-line)}.sg .act{display:flex;gap:4px;align-items:center;margin-top:8px}.sg p{margin:0!important}
+.hl{background:var(--amber-bg);border-bottom:2px solid var(--amber-fg);border-radius:2px}
+.th{border-radius:12px;background:var(--pop);box-shadow:var(--sh-pop);padding:14px;margin:12px 0 18px;max-width:440px;font-size:14px}.msg{display:flex;gap:10px;margin-bottom:12px}.msg .av{margin:0;box-shadow:none}.msg b{font-weight:600}
+.th form{display:flex;gap:6px}.in{flex:1;height:40px;border:0;border-radius:9px;box-shadow:inset 0 0 0 1px var(--line-2);background:var(--app);padding:0 12px;font-size:16px}
+.set{max-width:760px;margin:auto}.set h1{font-size:28px;letter-spacing:-.02em;font-weight:600;line-height:1.2;margin:0 0 6px}.set h2{font-size:16px;font-weight:600;margin:28px 0 8px}
+.row{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.row>div{flex:1 1 220px}.row b{font-weight:500}
+.url{display:flex;gap:8px;align-items:center;background:var(--sunk);border-radius:10px;padding:6px 6px 6px 14px;font:13px var(--mono)}.url span{flex:1;overflow-wrap:anywhere}
+.seg{display:flex;gap:2px;flex-wrap:wrap;margin-bottom:10px}.seg .b[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}.set ol{padding-left:20px;margin:0}.set li{margin:5px 0}
+.con{max-width:440px;margin:20px auto;background:var(--pop);box-shadow:var(--sh-pop);border-radius:18px;padding:28px}.con h1{font-size:22px;line-height:1.25;font-weight:600;margin:14px 0 6px}.con label{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer}.con label input{margin-top:5px;width:16px;height:16px;accent-color:var(--accent)}.con label span span{display:block}
+.con .act{display:flex;gap:8px;margin-top:20px}.con .act .b{flex:1;height:42px;font-size:14px}
+.note{display:flex;gap:10px;padding:10px 14px;border-radius:10px;background:var(--sunk);font-size:13.5px;margin:0 0 20px}.note svg{margin-top:3px}
+@media(max-width:760px){#stage:not(.solo){grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}#chat{border-right:0;border-bottom:1px solid var(--line)}#chat h2{display:none}#log{max-height:150px}#opts{margin-left:0}#doc{padding:24px 16px 150px}.b{height:44px}#play{padding:6px 12px}.fl{bottom:12px;width:calc(100% - 24px)}#pg h1{font-size:28px}td,th{padding:6px 7px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
+#mode{display:flex;gap:2px;padding:2px;border-radius:10px;background:color-mix(in srgb,var(--app) 16%,transparent)}
+.av.ag{background:#0b6b57;border-radius:9px}.bd{font-size:12px;font-weight:500;background:var(--green-bg);color:var(--green-fg);border-radius:5px;padding:1px 7px;margin-left:4px;white-space:nowrap}
+.ask{border-radius:14px;box-shadow:inset 0 0 0 1px var(--line-2);padding:14px;margin:0 0 8px}.ask textarea{width:100%;border:0;background:transparent;color:inherit;font:16px/1.5 var(--font);resize:vertical;min-height:62px;outline-offset:4px}.ask .act{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.nt{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px;border-radius:12px;background:var(--sunk);margin-bottom:8px}.nt>div{flex:1 1 220px}.nt .av,.row .av{margin:0}
+</style></head><body>
+<div id="top"><div id="mode" role="group" aria-label="Which way"></div><div id="tabs" role="group" aria-label="Scene"></div><div id="opts" role="group" aria-label="State"></div></div>
+<div id="stage"><section id="chat" aria-label="Chat with the agent"><h2>Claude, in any MCP app</h2><div id="log" aria-live="polite"></div>
+<div id="play"><button class="b o" id="pp"></button><input type="range" id="sc" min="0" max="7" aria-label="Step"><button class="b" id="rs">Restart</button></div></section>
+<section id="ed" aria-label="OpenCanvas page"><div id="bar"></div><div id="doc"></div><div id="fl" class="fl" aria-live="polite"></div></section></div>
+<script>{
+const $=i=>document.getElementById(i),P={spark:'<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',load:'<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',warn:'<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3Z"/><path d="M12 9v4M12 17h.01"/>',file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v6h6"/>',ok:'<path d="M20 6 9 17l-5-5"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',img:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m21 15-5-5L5 21"/>'},
+I=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`,CL=`<span class="av ai" title="Claude, for Asha">${I('spark')}</span>`,AS='<span class="av" style="background:#2a5ad7" title="Asha">AS</span>',AG='<span class="av ag" title="Report Agent">RA</span>',BD='<span class="bd">Agent</span>',RM='<span class="av" style="background:#c04a18" title="Ravi">RM</span>';
+const SC=[['write','Write a page'],['review','Review changes'],['comment','Comment'],['connect','Connect'],['consent','Consent']],SA=[['ask','Ask an agent'],['made','The page it made'],['agents','Manage agents']],isA=k=>SA.some(x=>x[0]==k);
+const OP={write:[['live','Working'],['stopped','Stopped'],['lost','Agent lost'],['viewer','Viewer']],review:[['edit','Editor'],['viewer','Viewer']]};
+const SECS=[['Recommendation','The answer, once the sites are compared','<p><b>Take Harbour Street.</b> It seats 64, enough for our 60 people, and costs £1,600 a month less than Mill Yard.</p>'],
+['How the sites compare','Seats, rent and move-in date for three sites','<table><tr><th>Site</th><th class="n">Seats</th><th class="n">Rent a month</th><th>Ready</th></tr><tr><td>Harbour Street</td><td class="n">64</td><td class="n">£9,800</td><td>1 March</td></tr><tr><td>Mill Yard</td><td class="n">80</td><td class="n">£11,400</td><td>1 February</td></tr><tr><td>Station Road</td><td class="n">52</td><td class="n">£7,900</td><td>15 January</td></tr></table>'],
+['What to do next','Tasks with an owner each','<label class="tk"><input type="checkbox"><span>Asha: ask Harbour Street to hold the offer</span></label><label class="tk"><input type="checkbox"><span>Ravi: check the internet line and the lift</span></label><label class="tk"><input type="checkbox"><span>Asha: give notice on the current lease</span></label>'],
+['Risks','What could change the answer','<div class="co">'+I('warn')+'<span>Harbour Street is ready on 1 March. If the current lease ends sooner, we need a short extension.</span></div>']];
+const order=[1,0,2,3]; // comparison first, then the answer that depends on it
+let S={sc:'write',op:'live',st:0,play:true,sg:[0,0,0],msgs:[],done:'',cl:0,copied:false,img:false,dis:false,asked:0,q:'Make the Q4 support report: volume by month and what to fix first.',am:[],ps:false,key:false},T,U=null,R=null;
+const keep=()=>{if($('aq'))S.q=$('aq').value};
+const n=()=>Math.max(0,Math.min(4,S.st-2)),filled=i=>order.indexOf(i)<n();
+const g=f=>{Object.assign(S,f);draw()};
+function chat(){const s=S.st,o=[];const me=t=>o.push(`<div class="me">${t}</div>`),call=(a,b)=>o.push(`<div class="call">${a}<span>${b}</span></div>`);
+ if(S.sc=='review'){me('Tighten the policy page Asha wrote.');call('canvas_patch','3 changes to a person’s text, sent as suggestions');o.push('<div>I suggested three changes. Nothing moves until you accept.</div>');return o.join('')}
+ if(S.sc=='comment'){me('I left a comment on the page.');call('canvas_changes','1 new comment, 0 edits');if(S.msgs.length)o.push('<div>I read your reply when you continue this chat.</div>');call('canvas_patch','1 block changed');call('comment_add','replied in the thread');o.push('<div>Fixed, and I replied in the thread.</div>');return o.join('')}
+ me('Which office should we move to? Three sites, 60 people.');
+ if(s>0){call('canvas_create','title and 4 headings');o.push(`<div class="lnk">${I('file')}Office move</div><div>The page is open. I’m filling it in now.</div>`)}
+ for(let k=0;k<n();k++)call('canvas_write',SECS[order[k]][0]);
+ if(S.op=='stopped'&&s>1)call('RUN_STOPPED','Asha stopped this run');
+ else if(s>6){call('run_finish','4 sections written');o.push('<div><b>Harbour Street</b> fits best. Edit the page or leave a comment and I’ll revise.</div>')}
+ return o.join('')}
+function write(){if(S.st==0)return'<div id="pg"><p class="mut" style="text-align:center;margin-top:80px">The page appears with the agent’s first call.</p></div>';
+ const live=S.op=='live'||S.op=='viewer',busy=live&&S.st<7;let h=`<div id="pg">${S.op=='viewer'?`<div class="note">${I('eye')}You can view this page. You see the agent work, but only editors can stop or undo it.</div>`:''}<h1>Office move</h1><p class="mut sm">In Asha’s private canvases. Written by Claude for Asha.</p>`;
+ if(S.done=='undo')return h+'<p class="mut">Claude’s changes were undone. Anything people typed is still here.</p></div>';
+ SECS.forEach(([t,w,b],i)=>{const f=filled(i),now=busy&&order[n()]==i,last=f&&busy&&order[n()-1]==i;
+  h+=`<h2>${t}</h2><div class="sec ${last?'new':''}" ${last||now?'id="cur"':''}>${last?'<span class="tag">Claude</span>':''}${f?b:busy?`<div class="ph ${now?'now':''}">${I(now?'load':'clock')}${w}</div>`:'<p class="mut">Empty</p>'}</div>`});
+ return h+'</div>'}
+const SG=[['replace','<del>Employees are kindly requested to make sure that they always book a desk in advance of coming in.</del> <ins>Book a desk before you come in.</ins>','Employees are kindly requested to make sure that they always book a desk in advance of coming in.','Book a desk before you come in.'],['insert','<ins>Bookings open two weeks ahead and close at 18:00 the day before.</ins>','','Bookings open two weeks ahead and close at 18:00 the day before.'],['delete','<del>This page was created to outline the policy.</del>','This page was created to outline the policy.','']];
+const left=()=>S.sg.filter(x=>!x).length;
+function review(){let f=S.sg.indexOf(0),h='<div id="pg"><h1>Desk booking policy</h1><p class="mut sm">Written by Asha. Claude suggested 3 changes.</p>';
+ SG.forEach((s,i)=>{const a=S.sg[i];if(a){const t=a==1?s[3]:s[2];if(t)h+=`<p>${t}</p>`;return}
+  h+=`<div class="sg ${i==f?'on':''}"><p>${s[1]}</p>${S.op!='viewer'?`<div class="act"><button class="b o" data-a="${i}">${I('ok')}Accept</button><button class="b" data-r="${i}">${I('x')}Reject</button><span class="mut sm">${{replace:'Replaces this paragraph',insert:'Adds a paragraph',delete:'Removes this paragraph'}[s[0]]}</span></div>`:''}</div>`});
+ return h+`<h2>Floor plan</h2><div class="ph">${I('img')}<span style="flex:1">${S.img?'Image loaded from files.example.net':'Claude added an image from files.example.net'}</span>${S.img?'':'<button class="b o" id="im">Load image</button>'}</div></div>`}
+function comment(){return`<div id="pg"><h1>Office move</h1><p class="mut sm">In Asha’s private canvases. Written by Claude for Asha.</p><h2>Recommendation</h2><p><b>Take Harbour Street.</b> It seats 64, enough for our 60 people <span class="hl">and leaves 4 spare desks</span>. It costs £1,600 a month less than Mill Yard.</p>
+<div class="th"><div class="msg">${AS}<div><b>Asha</b> <span class="mut sm">10:42</span><br>How many spare desks is that?</div></div><div class="msg">${CL}<div><b>Claude</b> <span class="mut sm">10:43, for Asha</span><br>Four: 64 seats for 60 people. I added it to the sentence.</div></div><div id="ms"></div><form id="cf"><input class="in" id="ci" placeholder="Reply" aria-label="Reply" autocomplete="off"><button class="b k" style="height:40px">Send</button></form><div class="mut sm" style="margin-top:8px">Claude will see this when you continue your chat.</div></div></div>`}
+const CLI=[['Claude',['Open Settings, then Connectors.','Add a custom connector and paste the address.','Sign in here and allow access.']],['Claude Code',['Run the command below in a terminal.','Type /mcp and choose OpenCanvas to sign in.']],['Other apps',['Add a remote MCP server (streamable HTTP).','Paste the address and sign in when asked.']]];
+function connect(){const u='https://canvas.example.com/mcp/workspace',c=S.cl==1?'claude mcp add --transport http opencanvas '+u:u;return`<div class="set"><h1>Connect an agent</h1><p class="mut" style="margin:0 0 20px">Let Claude or another app write pages here. It acts as you and sees only what you can open.</p><div class="seg">${CLI.map((x,i)=>`<button class="b" data-c="${i}" aria-pressed="${S.cl==i}">${x[0]}</button>`).join('')}</div><div class="url"><span>${c}</span><button class="b o" id="cp">${S.copied?'Copied':'Copy'}</button></div><h2>Steps</h2><ol>${CLI[S.cl][1].map(x=>`<li>${x}</li>`).join('')}</ol><h2>Connected apps</h2>${S.dis?'<p class="mut">No apps connected. Claude was disconnected and its next call will be refused.</p>':`<div class="row">${CL}<div><b>Claude</b><div class="mut sm">Reads, comments, creates and edits pages. Last used today, 10:43.</div></div><button class="b o" id="dc">Disconnect</button></div>`}</div>`}
+function consent(){return`<div class="con"><div style="display:flex;padding-left:6px">${CL}${AS}</div><h1>Allow Claude to use OpenCanvas as you?</h1><p class="mut sm" style="margin:0 0 10px">Signed in as Asha. Claude is a verified app from claude.ai.</p>${[['Read pages you can open',1,1],['Comment and reply',1],['Create pages in your private canvases',1],['Edit pages you can edit','Changes to other people’s text arrive as suggestions',1],['Edit other people’s text directly','Skips the review. Off unless you need it',0]].map((x,i)=>`<label for="s${i}"><input type="checkbox" id="s${i}" ${x[2]===0?'':'checked'} ${i?'':'disabled'}><span>${x[0]}${typeof x[1]=='string'?`<span class="mut sm">${x[1]}</span>`:i?'':'<span class="mut sm">Always needed</span>'}</span></label>`).join('')}<div class="act"><button class="b o" data-go="connect">Cancel</button><button class="b k" data-go="connect">Allow</button></div><p class="mut sm" style="margin:14px 0 0">Disconnect at any time in Settings.</p></div>`}
+const Q=()=>`<div class="set"><h1>Good morning, Asha</h1><p class="mut" style="margin:0 0 20px">Ask an agent for a report, a plan or a comparison. It makes the page and shares it with you.</p>
+<div class="ask"><label class="mut sm" for="aq">Your request</label><textarea id="aq"></textarea><div class="act">${AG}<span><b>Report Agent</b>${BD}</span><span style="flex:1"></span><button class="b k" id="go" ${S.asked==1||S.ps?'disabled':''}>${S.asked==1?'Working':'Ask'}</button></div></div>
+<p class="mut sm">${S.ps?'Report Agent is paused by an admin. You can’t ask it right now.':'Report Agent can open only pages that were shared with it and that you can open too.'}</p>
+<h2>Notifications</h2>${S.asked?`<div class="nt">${AG}<div><b>Report Agent</b>${BD} ${S.asked==1?'started your page':'finished your page'}<div class="mut sm">Q4 support report, shared with you. ${S.asked==1?'You can watch it being written.':'You have full access.'}</div></div><button class="b o" data-go="made">Open</button></div>`:'<p class="mut">Nothing new.</p>'}</div>`;
+const TR=[['October',420],['November',465],['December',390]];
+const made=()=>{const w=S.asked==1;return`<div id="pg"><h1>Q4 support report</h1><p class="mut sm" style="display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap">Made by Report Agent${BD} Asked for by Asha. Shared with Asha, full access.</p>
+<h2>What stands out</h2><p><b>November was the busiest month,</b> with 465 of the quarter’s 1,275 tickets.</p>
+<h2>Volume by month</h2><table><tr><th>Month</th><th class="n">Tickets</th>${S.am.length>1?'<th class="n">Billing</th><th class="n">Product</th>':''}</tr>${TR.map((t,i)=>`<tr><td>${t[0]}</td><td class="n">${t[1]}</td>${S.am.length>1?`<td class="n">${[180,215,150][i]}</td><td class="n">${[240,250,240][i]}</td>`:''}</tr>`).join('')}</table>
+<div class="th"><div class="msg">${AS}<div><b>Asha</b> <span class="mut sm">09:12</span><br><b style="color:var(--accent)">@Report Agent</b> can you add the total?</div></div><div class="msg">${AG}<div><b>Report Agent</b>${BD} <span class="mut sm">09:12</span><br>Added: 1,275 tickets in the quarter.</div></div><div id="ms"></div><form id="cf"><input class="in" id="ci" placeholder="Reply" aria-label="Reply" autocomplete="off" value="${S.am.length?'':'Split it by team, please'}"><button class="b k" style="height:40px">Send</button></form><div class="mut sm" style="margin-top:8px">${S.ps?'Report Agent is paused and won’t reply.':'Report Agent is always on and replies here.'}</div></div>
+<h2>What to fix first</h2>${w?`<div class="ph now">${I('load')}Reading the three most common topics</div>`:'<label class="tk"><input type="checkbox"><span>Asha: put the refund steps on the help page</span></label><label class="tk"><input type="checkbox"><span>Ravi: fix the sign-in e-mail that arrives late</span></label>'}</div>`};
+const agents=()=>`<div class="set"><h1>Agents</h1><p class="mut" style="margin:0 0 16px">An agent has its own name and access, like a guest. It sees nothing until something is shared with it.</p>
+<div class="row">${AG}<div><b>Report Agent</b>${BD}<div class="mut sm">${S.ps?'Paused. Its calls are refused.':'Active. Last used today, 09:12.'}</div></div><button class="b o" id="pa">${S.ps?'Resume':'Pause'}</button></div>
+<h2>Report Agent</h2>${[['Responsible person','Asha. Gets its pages if the agent is removed.'],['Can open','Support folder, as viewer. Pages it made.'],['Who can ask it','Support team. While it works for someone, it reads only what that person can open.'],['Can share with','People in this organisation who can ask it. No public links.'],['Requests from its own chat','Allowed. The agent tells us who asked, and we can’t check that name.']].map(x=>`<div class="row"><div><b>${x[0]}</b><div class="mut sm">${x[1]}</div></div></div>`).join('')}
+<h2>Key</h2><p class="mut sm" style="margin:0 0 8px">The agent’s own service signs in with this key. OpenCanvas doesn’t run the agent.</p><div class="url"><span>${S.key?'oca_example_not_a_real_key':'Created 2 December, last used today'}</span><button class="b o" id="nk">${S.key?'Hide':'Make a new key'}</button></div>${S.key?'<p class="mut sm" style="margin-top:8px">Shown once. The old key keeps working until you remove it.</p>':''}</div>`;
+function float(){const f=$('fl');let h='';
+ if(S.sc=='write'&&S.st>0&&!S.done){if(S.op=='stopped')h=`<span class="t">You stopped Claude. ${n()} of 4 sections written.</span><button class="b" data-d="undo">Undo all</button><button class="b o" data-d="keep">Keep</button>`;
+  else if(S.op=='lost')h=`<span class="t">Claude stopped responding. ${n()} of 4 sections written.</span><button class="b" data-d="undo">Undo all</button><button class="b o" data-d="keep">Keep</button>`;
+  else if(S.st<7)h=`<span class="dot"></span><span class="t">Claude is writing, ${n()} of 4</span><button class="b" id="fo">Follow</button>${S.op=='viewer'?'':'<button class="b o" id="so">Stop</button>'}`;
+  else if(S.op!='viewer')h='<span class="t">Claude wrote 4 sections</span><button class="b" data-d="undo">Undo all</button><button class="b p" data-d="keep">Keep</button>'}
+ if(S.sc=='review'&&S.op!='viewer')h=left()?`<span class="t">Claude: ${left()} to review</span><button class="b" data-all="2">Reject all</button><button class="b p" data-all="1">Accept all</button>`:'<span class="t">All reviewed</span><button class="b" data-all="0">Start again</button>';
+ f.innerHTML=h;f.hidden=!h}
+function draw(){clearTimeout(T);const solo=S.sc=='connect'||S.sc=='consent'||isA(S.sc),w=S.sc=='write';
+ $('mode').innerHTML=[['write','Your AI, as you'],['ask','Agent as a user']].map((x,i)=>`<button class="b" data-s="${x[0]}" aria-pressed="${isA(S.sc)==!!i}">${x[1]}</button>`).join('');
+ $('tabs').innerHTML=(isA(S.sc)?SA:SC).map(x=>`<button class="b" data-s="${x[0]}" aria-pressed="${S.sc==x[0]}">${x[1]}</button>`).join('');
+ $('opts').innerHTML=(OP[S.sc]||[]).map(x=>`<button class="b" data-o="${x[0]}" aria-pressed="${S.op==x[0]}">${x[1]}</button>`).join('');
+ $('stage').className=solo?'solo':'';$('chat').hidden=solo;$('log').innerHTML=solo?'':chat();$('log').scrollTop=1e5;$('play').hidden=!w;
+ const run=w&&S.play&&S.st<7&&(S.op=='live'||S.op=='viewer');$('pp').textContent=run?'Pause':'Play';$('sc').value=S.st;
+ const ag=(w&&S.st>0&&S.st<7&&(S.op=='live'||S.op=='viewer'))||S.sc=='comment';
+ $('bar').innerHTML=solo?`<b>${{connect:'Settings',agents:'Settings',made:'Q4 support report'}[S.sc]||'OpenCanvas'}</b><span style="flex:1"></span>${S.sc=='made'?`<span style="display:flex">${AS}${S.ps?'':AG}</span>`:''}`:`<b>${S.sc=='review'?'Desk booking policy':w&&!S.st?'OpenCanvas':'Office move'}</b><span style="flex:1"></span><span style="display:flex;padding-left:6px">${AS}${S.sc=='review'?RM:''}${ag?CL:''}</span>`;
+ const y=$('doc').scrollTop;$('doc').innerHTML={write,review,comment,connect,consent,ask:Q,made,agents}[S.sc]();$('doc').scrollTop=y;
+ if(run&&$('cur')){const d=$('doc').getBoundingClientRect(),c=$('cur').getBoundingClientRect();if(c.bottom>d.bottom-110||c.top<d.top)$('doc').scrollTop+=c.top-d.top-140}
+ if($('aq'))$('aq').value=S.q;
+ if($('ms'))(S.sc=='made'?S.am:S.msgs).forEach((m,i)=>{if(S.sc=='made'&&i==1){const a=document.createElement('div');a.className='msg';a.innerHTML=AG+'<div><b>Report Agent</b>'+BD+' <span class="mut sm">now</span><br>'+m+'</div>';return $('ms').append(a)}
+  const e=document.createElement('div');e.className='msg';e.innerHTML=AS+'<div><b>Asha</b> <span class="mut sm">now</span><br><span></span></div>';e.querySelector('div>span:last-child').textContent=m;$('ms').append(e)});
+ float();if(S.asked==1)U??=setTimeout(()=>{U=null;keep();g({asked:2})},9000);
+ if(S.sc=='made'&&S.am.length==1&&!S.ps)R??=setTimeout(()=>{R=null;keep();g({am:[S.am[0],'Done. The table now shows billing and product.',...S.am.slice(1)]})},1800);
+ if(run)T=setTimeout(()=>g({st:S.st+1}),S.st?1900:1100)}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;keep();const d=b.dataset;
+ if(d.s)return $('doc').scrollTop=0,g({sc:d.s,op:(OP[d.s]||[['']])[0][0],done:'',copied:false});
+ if(d.o){const cut=d.o=='stopped'||d.o=='lost';return g({op:d.o,done:'',...(S.sc=='write'?{st:cut?4:S.st>6?0:S.st,play:!cut}:{})})}
+ if(d.go)return g({sc:d.go,op:''});if(d.a||d.r){const s=[...S.sg];s[+(d.a??d.r)]=d.a?1:2;return g({sg:s})}
+ if(d.all)return g({sg:S.sg.map(x=>d.all=='0'?0:x||+d.all)});if(d.d)return g({done:d.d,op:S.op=='viewer'?'viewer':'live',st:S.op=='live'?7:S.st,play:false});
+ if(d.c)return g({cl:+d.c,copied:false});
+ ({pp:()=>g(S.st>6?{st:0,play:true,done:'',op:'live'}:{play:!S.play,op:S.op=='viewer'?'viewer':'live',done:''}),rs:()=>g({st:0,play:true,done:'',op:'live'}),so:()=>g({op:'stopped',play:false}),fo:()=>$('cur')?.scrollIntoView({block:'center'}),im:()=>g({img:true}),dc:()=>g({dis:true}),go:()=>S.q.trim()&&g({asked:1,am:[]}),pa:()=>g({ps:!S.ps}),nk:()=>g({key:!S.key}),cp:()=>navigator.clipboard.writeText(document.querySelector('.url span').textContent).then(()=>g({copied:true}),()=>{})})[b.id]?.()});
+$('sc').addEventListener('input',e=>g({st:+e.target.value,play:false,done:'',op:S.op=='viewer'?'viewer':'live'}));
+document.addEventListener('submit',e=>{e.preventDefault();const v=$('ci').value.trim();if(v)g(S.sc=='made'?{am:[...S.am,v]}:{msgs:[...S.msgs,v]})});
+const hot=window.claude?.hot,start=d=>{if(d?.sc)Object.assign(S,d);draw();if(d?.ci&&$('ci'))$('ci').value=d.ci};
+hot?.snapshot?.(()=>(keep(),{...S,ci:$('ci')?.value||''}));hot?.ready?hot.ready(start):start(hot?.data);
+}</script></body></html>

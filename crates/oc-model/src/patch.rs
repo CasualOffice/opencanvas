@@ -365,6 +365,33 @@ fn newer_than_installed<T: ReadTxn>(txn: &T, parent: &Parent, at: u32) -> Option
     })
 }
 
+/// An op's content as blocks with ids, plus the `ext` data they carry (`{dataId: fields}`):
+/// what a suggestion stores, so the editor can apply it without a Markdown parser (AP-01).
+/// `None` for an op without content.
+pub fn resolve_content(
+    n: usize,
+    op: &PatchOp,
+    new_id: &mut dyn FnMut() -> String,
+) -> Result<Option<(Vec<Value>, Value)>, PatchError> {
+    let (PatchOp::Append { markdown, blocks }
+    | PatchOp::InsertAfter {
+        markdown, blocks, ..
+    }
+    | PatchOp::Replace {
+        markdown, blocks, ..
+    }) = op
+    else {
+        return Ok(None);
+    };
+    let mut data = ExtWrites::new();
+    let nodes = op_blocks(n, markdown, blocks, new_id, &mut Vec::new(), &mut data)?;
+    let ext = data
+        .into_iter()
+        .map(|(id, fields)| (id, Value::Object(fields)))
+        .collect();
+    Ok(Some((nodes, Value::Object(ext))))
+}
+
 /// Applies `ops` to a copy of `doc` and returns the update that reproduces them.
 pub fn apply_patch(
     doc: &Doc,

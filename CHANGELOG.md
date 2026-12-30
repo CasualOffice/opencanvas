@@ -7,6 +7,45 @@ each change are in the integration log of [the tracker](docs/10-EXECUTION-TRACKE
 
 ## [Unreleased]
 
+### Added
+
+- **Your own AI can write a page while you watch.** Over MCP, an AI app can make a page
+  (`canvas_create`), fill it section by section (`canvas_write`) and say when it is done
+  (`run_finish`). The page shows what is still to come and who is writing, with Stop, Keep and
+  Undo all. Text a person wrote or changed is only ever suggested on, and those suggestions can now be
+  reviewed without the built-in assistant.
+- **Agents as users (OpenCanvas Workspace).** Accounts for your bots, made on the command line or with the admin
+  API: someone asks, the agent makes the page and shares it with them. While it works for a person it
+  reaches only what both may open.
+- **AI can use everything on a canvas.** Over MCP, and in the built-in assistant, AI can now make and change
+  callouts, toggles, columns, nested lists, mentions, dates, colours, charts, embeds and files;
+  spreadsheets with formulas and formats (`sheet_read`, `sheet_write`); database fields, formulas,
+  relations, rollups, views and notes (`db_update`); and whiteboards with every library shape,
+  connectors, and draw.io or Excalidraw source (`board_update`). `canvas_guide` tells it how.
+  `canvas_read` has a new `annotated` format that can be written back unchanged.
+- API operations for the same: `updateDatabase`, `updateBoard`, `readSheets`, `writeSheet`, `setPage`,
+  `resolveComment`.
+- Markdown import reads callouts (`> [!NOTE]`), toggles (`<details>`), nested lists, `<u>`, `<mark>` and line
+  breaks.
+- **Connect your own AI app with a token (OpenCanvas Workspace).** Make one under
+  **You › AI apps**, with `admin ai-token create` or `/api/ws/me/ai-tokens`, and paste its configuration into
+  the app; no sign-in screen. It can be read only, it expires, and `WS_AI_TOKENS=off` turns this off.
+- `[host.ai] name` (Workspace: `WS_AI_NAME`) sets what AI is called on the pages.
+
+### Changed
+
+- Workspace: **You** is now three pages, laid out like Settings: Profile, Sign-in and security, AI apps.
+- Signed callbacks without a callback token no longer send an empty `Authorization: Bearer` header.
+
+### Fixed
+
+- Workspace: secondary buttons were drawn as misaligned pills, an icon sat under the hide-sidebar button, and
+  the text of a setting was squeezed beside its field on phones.
+- Accepting an AI suggestion that replaces, deletes or adds blocks now changes the page. Before, it was
+  marked accepted and nothing happened. If the text changed since, the suggestion is not applied and you
+  are told. A suggestion with several changes now names all of them.
+- "People here now" no longer counts an AI as a person.
+
 ## [0.4.5] - 2026-12-28
 
 The pad with a mouse: pages use the full width, right click opens the block menu, and typing no longer

@@ -13,9 +13,11 @@ path = "src/main.rs"
 
 [dependencies]
 libc = "0.2"
+oc-formula.workspace = true
 oc-model.workspace = true
 # PLUG-01..03 (ADR-083): packages, signatures and the signed index.
 oc-plugin.workspace = true
+oc-sheet.workspace = true
 async-trait = "0.1"
 yrs.workspace = true
 serde.workspace = true

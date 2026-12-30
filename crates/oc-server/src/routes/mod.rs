@@ -11,6 +11,7 @@ pub mod icons;
 pub mod import;
 mod launch;
 pub mod mcp;
+pub mod mcp_pages;
 mod ops;
 pub mod preview;
 mod proxy;

@@ -771,9 +771,14 @@ OpenCanvas:
 | **Upload asset** `POST /files/{fileId}/assets` | multipart `file` | `201 {"assetId":"a_1","url":"https://…","mime":"image/png","size":1234}` |
 | **Get asset** `GET /files/{fileId}/assets/{assetId}` | — | bytes or `302` to a signed URL |
 | **Members** *(optional, docs/21)* `GET /files/{fileId}/members?q=&limit=` | signed like every callback, with the `callbackToken` of whoever asked; cached 60 s per file, dropped at once by a revoke (§7) or `POST /v1/files/{fileId}/members/invalidate` | `[{"id","name","detail","avatar","color"}]` (or `{"members":[…]}`, ≤ 500): everyone with access to this file whose name or detail matches `q` (empty = everyone). `404`/`405`/`410`/`501` = not implemented; any e-mail you send is ignored |
-| **Access** *(optional, MCP, docs/24 §7.3)* `POST /access` | JSON `{fileId, userId}`, signed like every callback (v2), no bearer token | `{"role":"view"|"comment"|"edit"|"none", "name"?, "path"?, "callbackToken"?}`. **Required for live blocks** (§2c): each person who opens one is checked here; `name` titles the live file, `path` says where it lives in your app (at most 200 characters, shown as plain text in the live block's header: "from Leadership weekly › Q1"; without it the header names your app; ignored with `none`) and `callbackToken` is the bearer for that file's load and save (else the embedding session's). Used for MCP calls (§7a) instead of the token's `role` claim; cached 30 s per (file, user), dropped by the role API and `members/invalidate` on the node that gets them. `404`/`405`/`501` = not implemented (the token's `role` claim is used, only for the files its `files` claim lists, §7a); other errors refuse the call (`INTERNAL`) |
+| **Access** *(optional, MCP, docs/24 §7.3)* `POST /access` | JSON `{fileId, userId}`, signed like every callback (v2), no bearer token | `{"role":"view"|"comment"|"edit"|"none", "name"?, "path"?, "callbackToken"?, "owner"?}`. `owner: true`: this person made the file (an agent account may work on its own pages without naming who asked). **Required for live blocks** (§2c): each person who opens one is checked here; `name` titles the live file, `path` says where it lives in your app (at most 200 characters, shown as plain text in the live block's header: "from Leadership weekly › Q1"; without it the header names your app; ignored with `none`) and `callbackToken` is the bearer for that file's load and save (else the embedding session's). Used for MCP calls (§7a) instead of the token's `role` claim; cached 30 s per (file, user), dropped by the role API and `members/invalidate` on the node that gets them. `404`/`405`/`501` = not implemented (the token's `role` claim is used, only for the files its `files` claim lists, §7a); other errors refuse the call (`INTERNAL`) |
 | **Access batch** *(optional, links, §2d-bis)* `POST /access/batch` | JSON `{userId, fileIds}` (at most 200), signed like every callback (v2), no bearer token; 8 s timeout | `{"items":[{"fileId","role":"view"|"comment"|"edit"|"none","name"?,"path"?,"space"?,"updatedAt"?,"updatedBy"?}]}`: one item per file as `POST /access` would answer it; `{"fileId","gone":true}` for a deleted file; a file left out is `none`. Cached 30 s per (file, user) together with `/access`. `404`/`405`/`501` = not implemented (OpenCanvas asks `/access` per file for 10 minutes, then tries again); other errors show no backlinks |
 | **Create file** *(live blocks, §2c)* `POST /files` | JSON `{name, parentFileId, kind: "ocanvas", type?}` (`type` per §2f when a block becomes its own file), signed, with the `callbackToken` of whoever makes the live block and an `Idempotency-Key` | `201 {"fileId":"doc_9001"}`: create it where you like with the ACL you like (by default the parent's) and give that person edit on it. OpenCanvas writes the content and saves it through `PUT /files/{fileId}`. `404`/`405`/`501` = not implemented ("Make live" is hidden) |
+| **Create page** *(MCP `canvas_create`, docs/45)* `POST /files` | JSON `{name, kind: "ocanvas", userId, parentFileId?, shareWith?}`, signed, **no bearer token** (that is how you tell it from the row above: the signed `userId` is the person or agent it is for), with an `Idempotency-Key` | `201 {"fileId":"doc_9001","url":"https://…"}`: a new empty file that `userId` may edit; `url` is the link the AI gives back. Next to `parentFileId` only when `userId` may edit that one. `shareWith` is who an agent account made it for: give them full use of it and tell them. `404`/`405`/`501` = not offered |
+| **Share** *(optional, agent accounts)* `POST /files/{fileId}/shares` | JSON `{userId, people: [userId], role: "view"\|"comment"\|"edit"\|"full"}`, signed, no bearer | `200 {"shared":[userId],"url"}`. Check that `userId` may share the file, never lower access anyone has, notify the people |
+| **Agent key** *(optional, agent accounts)* `POST /agents/token` | JSON `{key, audience}`, signed, no bearer | `200 {"token"}`: an MCP token (§7a) for the account the key belongs to (`oca_…` an agent account, `ocp_…` a person's own token), with `aud` = `audience`. Any `4xx` refuses the key. The answer is cached 60 s (a refusal 10 s) |
+| **Agent inbox** *(optional)* `POST /agents/inbox` | JSON `{userId, since?, limit}`, signed, no bearer | `200 {"items":[{"kind","fileId","blockId"?,"asker","askerName","text","at","title","url"}],"cursor","more"}`, oldest first: what people asked of this agent |
+| **People** *(optional)* `POST /agents/people` | JSON `{userId, q}`, signed, no bearer | `200 {"people":[{"id","name"}]}`, never e-mail addresses |
 | **Team templates** *(optional, `team_templates = true`, TPL-01)* `GET /templates` | signed like every callback, with the `callbackToken` of whoever opened the gallery; cached 60 s per host | `[{"id","name","description","category","icon","tone","updatedAt"}]` (or `{"templates":[…]}`, ≤ 512 KB, first 200 shown). `id` 1-128 of `[A-Za-z0-9_.-]`; entries without a valid id or a `name` are dropped; `icon` a Lucide name, `tone` one of gray blue green amber red pink purple. `404`/`405`/`410`/`501` = not implemented (no team section) |
 | **Team template file** *(optional)* `GET /templates/{id}` | signed; asked only when an editor applies it (never for view/comment) | `.ocanvas` or Markdown bytes, ≤ 5 MB, checked like an import. It replaces the canvas content as one server edit that the person who applied it can undo from its toast. `404`/`410` = gone |
 | **List versions** *(optional, `history = true`, docs/30 §3.1)* `GET /files/{fileId}/versions?cursor=&limit=` | signed like every callback, with the `callbackToken` of whoever opened history; `limit` ≤ 100 | `{"versions":[{"version":"18","at":"2026-11-24T10:14:03Z","authors":["u_123"],"name":"Before the board review","kind":"named","size":182344}],"next":"<opaque>"}`, newest first; `kind` `auto`\|`named`\|`restore`, `name` only for named and restore versions. List only what this user may see. `404`/`405`/`501` = not implemented |
@@ -1099,6 +1104,10 @@ MCP `2026-07-28`, and `2025-11-25` by version negotiation). Methods: `initialize
 headless API (§7b) share one auth check: the same scope ceiling, `files` rule, `/access` role and
 revocation; a `canvas:comment` token may comment.
 
+**What AI is called.** `[host.ai] name = "Nova"` is the name on the page: for the built-in
+assistant, and for people's own AI apps in place of `client_name` in their token. Agent accounts
+keep their own names. Without it: "Assistant", and the app's own name.
+
 **Tokens are yours.** OpenCanvas runs no OAuth server. You mint an access token (JWT) with the
 same keys as launch tokens (HS256 secret, PEM or JWKS):
 
@@ -1108,10 +1117,12 @@ same keys as launch tokens (HS256 secret, PEM or JWKS):
 | `aud` | `{mcp_audience or OC_PUBLIC_URL}/mcp/{hostId}` (a token for another host or a launch token is refused) |
 | `sub` | the user id (`svc:<name>` for a backend job) |
 | `exp` | at most 15 minutes ahead |
-| `scope` | space-separated `canvas:read`, `canvas:comment`, `canvas:write`, `canvas:write:direct` |
+| `scope` | space-separated `canvas:read`, `canvas:comment`, `canvas:write`, `canvas:write:direct`, `canvas:create` (new pages) |
 | `role` | the user's role on the files (`view`/`comment`/`edit`; absent = `view`) |
 | `files` | the file ids the token covers; **required** when you do not implement `POST /access` (see below) |
 | `name`, `client_id` | optional display name; client id recorded in the edit origin `mcp:<clientId>` |
+| `client_name` | optional: the app's name as people see it, unless `[host.ai] name` is set |
+| `agent` | `true` when `sub` is an agent account (a bot with a user id of its own, docs/45 §5A): it shows as an ordinary person, every tool takes `asker` (who it works for), and it reaches only what both it and the asker may open |
 
 **Role source.** If you implement the optional `POST /access` callback (§5), OpenCanvas asks it
 for the user's role on each file an MCP call touches (cached 30 s) and ignores the token's
@@ -1129,9 +1140,19 @@ the headless API (§7b; default 10 requests/s, burst 30, `[host.api] rate_per_se
 `[host.ai] mcp_rate_per_min` still sets the rate when `[host.api]` does not), then `429` with
 `Retry-After`.
 
+**Pages an AI writes** (docs/45): `canvas_create` makes a page (needs the `canvas:create` scope and
+"Create page" in §5), `canvas_write` fills it section by section while people watch, `run_finish`
+says it is done. An agent account also gets `canvas_share`, `agent_inbox` and `people_find`; each
+needs its callback in §5. An agent may send its own fixed key as the bearer; it is exchanged through
+"Agent key". A person's own token (`ocp_…`) in their AI app's configuration works the same way.
+
 **Tools** (each takes `fileId`): `canvas_read`, `canvas_find`, `db_describe`, `db_query`,
-`board_read`, `comment_list`, `members_list` (read); `comment_add` (comment);
-`canvas_patch`, `db_upsert_rows`, `db_create`, `db_add_field`, `board_add_shapes` (write). Each
+`board_read`, `sheet_read`, `comment_list`, `members_list` (read); `comment_add`,
+`comment_resolve` (comment); `canvas_patch`, `canvas_set`, `db_upsert_rows`, `db_create`,
+`db_add_field`, `db_update`, `board_add_shapes`, `board_update`, `sheet_write` (write). Two more are
+MCP only: `canvas_guide` tells AI how to write each kind of block, and `asset_add` stores an image or a
+file (at most 10 MB) through your asset upload callback (§5), signed and without a callback token.
+Together they reach everything a canvas holds (docs/45 §4.5a). Each other
 tool is an adapter over the §7b operation it stands for (HAPI-08; docs/24 §5.3 lists them) and
 answers what that operation answers, wrapped as untrusted data for reads. A write also takes from
 the file's write bucket shared with the API, and may carry `"_meta": {"idempotencyKey": "…"}` in
@@ -1211,9 +1232,11 @@ same tool layer as MCP, §7a):
 | One block | `GET …/blocks/{blockId}` | nested blocks too; `ETag` = block `rev` |
 | Find | `GET …/blocks:find?q=&types=a,b&limit=` | case-insensitive text match |
 | Change blocks | `POST …/blocks:batch {ops, mode?, confirm?}` | ops `append`, `insertAfter`, `replace`, `delete`, `editText`, each with optional `ifMatch` (block `rev`); `If-Match: "<doc rev>"` for the whole document. One transaction or none. Answer `{applied, mode, blockIds, rev}` |
-| Databases | `GET …/databases`, `POST …/databases`, `GET …/databases/{dbId}`, `GET …/databases/{dbId}/rows?filter=&sort=&fields=&limit=`, `POST …/databases/{dbId}/rows:upsert`, `POST …/databases/{dbId}/fields` | `filter` / `sort` are JSON arrays (`[{"f","op","v"}]`, `[{"f","dir"}]`) |
-| Boards | `POST …/boards {shapes, afterBlockId?, layout?}` (a new board block), `GET` / `POST …/boards/{boardId}/shapes` | |
-| Comments | `GET …/comments?resolved=`, `POST …/comments {text, blockId\|quote, threadId?}` | |
+| Databases | `GET …/databases`, `POST …/databases`, `GET …/databases/{dbId}`, `GET …/databases/{dbId}/rows?filter=&sort=&fields=&limit=`, `POST …/databases/{dbId}/rows:upsert`, `POST …/databases/{dbId}/fields`, `PATCH …/databases/{dbId} {ops, confirm?}` | `filter` / `sort` are JSON arrays (`[{"f","op","v"}]`, `[{"f","dir"}]`) |
+| Boards | `POST …/boards {shapes, afterBlockId?, layout?}` (a new board block), `GET` / `POST …/boards/{boardId}/shapes`, `PATCH …/boards/{boardId} {ops, confirm?}` | |
+| Spreadsheets | `GET …/sheets?sheetId=&sheet=&range=`, `POST …/sheets {sheetId?, name?, afterBlockId?, ops, confirm?}` | A1 addresses; at most 5,000 cells read and 10,000 written per call |
+| Page | `PATCH …/page {title?, icon?, tone?, aliases?}` | |
+| Comments | `GET …/comments?resolved=`, `POST …/comments {text, blockId\|quote, threadId?}`, `PATCH …/comments/{threadId} {resolved}` | |
 | Members | `GET …/members?q=&limit=` | never e-mail addresses |
 | Export / import | `GET …/export/{md\|html\|json\|ocanvas\|docx\|pdf}`, `POST …/import?format=` | import as in §7 (raw body, `import_formats`) |
 | Live blocks (§2c) | `POST …/live {blockIds, name}` ("Make live", `canvas:write`), `GET …/references`, `GET …/render?format=html` | `makeLive` asks your `POST /files` with the `X-OpenCanvas-Callback-Token` you send, `201 {liveFileId, blockId, kind}`; `references` lists `{blockId, type, fileId, refBlockId?, kind?, access}`; `render` is the read-only, sanitised HTML of a canvas (a live block's compact view for surfaces without the web component), live blocks resolved for the caller |

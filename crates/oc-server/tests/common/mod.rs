@@ -50,6 +50,8 @@ pub struct HostState {
     pub get_delay_ms: u64,
     /// Bodies POSTed to `/files/{id}/copies` (conflict policy `copy`).
     pub copies: Vec<RecordedPut>,
+    /// Uploads: content type and body.
+    pub uploads: Vec<(String, Vec<u8>)>,
     /// Requests to `/assets/{id}` (with whether the signature verified).
     pub asset_gets: Vec<(String, bool)>,
     /// `/assets/redirect` answers 302 to this URL.
@@ -74,6 +76,11 @@ pub struct HostState {
     /// LIVE-03: the `path` a per-file `/access` answer carries (fileId -> path), sent whatever
     /// the role (the server must drop it for a person without access).
     pub access_paths: HashMap<String, String>,
+    /// docs/45 §5A.4: (fileId, userId) pairs whose `/access` answer says `owner: true`.
+    pub access_owner: std::collections::HashSet<(String, String)>,
+    /// What `POST /agents/token` answers for the key `oca_good`.
+    pub agent_token: Option<String>,
+    pub agent_token_calls: usize,
     /// LIVE-01: `POST /files` answers on (the default); off = 404 (not implemented).
     pub create_off: bool,
     /// LIVE-01: `POST /files` calls (body, headers, v2 signature ok).
@@ -113,6 +120,26 @@ pub const PNG_1X1: [u8; 70] = [
     0x1f, 0x00, 0x05, 0x05, 0x02, 0x00, 0x5f, 0xc8, 0xf1, 0xd2, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
     0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 ];
+
+/// Keeps an upload: `(content type, body)` in `uploads`.
+async fn post_asset(
+    State(s): State<Shared>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> axum::response::Response {
+    if !verify(&headers, &body) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let ctype = headers["content-type"].to_str().unwrap().to_string();
+    s.lock().unwrap().uploads.push((ctype, body.to_vec()));
+    let url = format!("https://files.example/{id}/a_1.png");
+    (
+        StatusCode::CREATED,
+        axum::Json(json!({"assetId": "a_1", "url": url})),
+    )
+        .into_response()
+}
 
 async fn asset(
     State(s): State<Shared>,
@@ -381,6 +408,9 @@ async fn access(State(s): State<Shared>, headers: HeaderMap, body: Bytes) -> imp
         if let Some(path) = st.access_paths.get(&file) {
             answer["path"] = json!(path);
         }
+        if st.access_owner.contains(&(file.clone(), user.clone())) {
+            answer["owner"] = json!(true);
+        }
         return (StatusCode::OK, axum::Json(answer));
     }
     if st.access_files.keys().any(|(f, _)| *f == file) {
@@ -476,13 +506,43 @@ async fn create_file(
         return (StatusCode::NOT_FOUND, axum::Json(json!({})));
     }
     let id = format!("live_{}", st.creates.len());
+    // Over MCP there is no bearer: the signed body names the person (docs/45 §4.2).
+    let v: Value = serde_json::from_slice(&body).unwrap_or_default();
     let user = bearer(&headers)
         .strip_prefix("cb-")
+        .or(v["userId"].as_str())
         .unwrap_or_default()
         .to_string();
+    st.access_owner.insert((id.clone(), user.clone()));
     st.access_files
         .insert((id.clone(), user), "edit".to_string());
-    (StatusCode::CREATED, axum::Json(json!({"fileId": id})))
+    if let Some(u) = v["shareWith"].as_str() {
+        st.access_files
+            .insert((id.clone(), u.to_string()), "edit".to_string());
+    }
+    let url = format!("https://host.example/c/{id}");
+    (
+        StatusCode::CREATED,
+        axum::Json(json!({"fileId": id, "url": url})),
+    )
+}
+
+/// `POST /agents/token` (docs/45 §5A.5): the key `oca_good` is the agent `a_bot`.
+async fn agent_token(
+    State(s): State<Shared>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> impl IntoResponse {
+    let ok = verify_v2(&headers, "/api/agents/token", &body);
+    let v: Value = serde_json::from_slice(&body).unwrap_or_default();
+    let mut st = s.lock().unwrap();
+    st.agent_token_calls += 1;
+    match st.agent_token.clone() {
+        Some(t) if ok && v["key"] == "oca_good" => {
+            (StatusCode::OK, axum::Json(json!({"token": t})))
+        }
+        _ => (StatusCode::UNAUTHORIZED, axum::Json(json!({}))),
+    }
 }
 
 async fn list_versions(
@@ -571,6 +631,7 @@ pub async fn mock_host() -> (String, Shared) {
     let app = Router::new()
         .route("/api/files/{id}", get(get_file).put(put_file))
         .route("/api/files/{id}/copies", axum::routing::post(post_copy))
+        .route("/api/files/{id}/assets", axum::routing::post(post_asset))
         .route("/api/files/{id}/members", get(members))
         .route("/api/files/{id}/versions", get(list_versions))
         .route("/api/files/{id}/versions/{v}", get(get_version))
@@ -580,6 +641,7 @@ pub async fn mock_host() -> (String, Shared) {
         .route("/api/access", axum::routing::post(access))
         .route("/api/access/batch", axum::routing::post(access_batch))
         .route("/api/files", axum::routing::post(create_file))
+        .route("/api/agents/token", axum::routing::post(agent_token))
         .route("/api/search", get(search))
         .route("/assets/{id}", get(asset))
         .with_state(state.clone());

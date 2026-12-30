@@ -16,7 +16,7 @@ export interface DecoModel {
   slotAt: number | null;
   agent: { blockId: string; label: string } | null;
   created: string[];
-  newTag: boolean;
+  newTag: string | null;
   suggestions: Suggestion[];
   focus: string | null;
   canAccept: boolean;
@@ -36,7 +36,9 @@ function lastTextblock(node: PMNode, pos: number): number | null {
   return end;
 }
 
-function chip(s: Suggestion, m: DecoModel): HTMLElement {
+type SuggModel = Pick<DecoModel, "suggestions" | "focus" | "canAccept" | "onAccept" | "onReject">;
+
+function chip(s: Suggestion, m: SuggModel): HTMLElement {
   const d = describe(s);
   const wrap = document.createElement("span");
   wrap.className = "ai-sugg" + (m.focus === s.id ? " on" : "");
@@ -48,10 +50,12 @@ function chip(s: Suggestion, m: DecoModel): HTMLElement {
     del.textContent = d.removed;
     wrap.append(del);
   }
-  const ins = document.createElement("span");
-  ins.className = "ai-ins";
-  ins.textContent = "+ " + d.inserted.map((p) => p.text).join("");
-  wrap.append(ins);
+  if (d.inserted.length || !d.removed.trim()) {
+    const ins = document.createElement("span");
+    ins.className = "ai-ins";
+    ins.textContent = "+ " + d.inserted.map((p) => p.text).join("");
+    wrap.append(ins);
+  }
   if (m.canAccept) {
     const b = (cls: string, label: string, path: string, run: () => void) => {
       const btn = document.createElement("button");
@@ -76,28 +80,37 @@ function chip(s: Suggestion, m: DecoModel): HTMLElement {
   return wrap;
 }
 
-export function buildDecorations(state: EditorState, m: DecoModel, slot: HTMLElement): DecorationSet {
+/** Every pending suggestion as a chip after its block (also without the assistant: src/agent). */
+export function suggestionDecorations(state: EditorState, m: SuggModel): Decoration[] {
   const out: Decoration[] = [];
   const size = state.doc.content.size;
-  if (m.sel && m.sel.to > m.sel.from && m.sel.to <= size) out.push(Decoration.inline(m.sel.from, m.sel.to, { class: "ai-sel" }));
-  if (m.slotAt != null && m.slotAt <= size) out.push(Decoration.widget(m.slotAt, () => slot, { key: "ai-slot", side: 1, stopEvent: () => true, ignoreSelection: true }));
-  for (const id of m.created) {
-    const b = findBlock(state, id);
-    if (b) out.push(Decoration.node(b.pos, b.pos + b.node.nodeSize, { class: "ai-new", ...(m.newTag ? { "data-ai-tag": "New · by Assistant" } : {}) }));
-  }
-  if (m.agent) {
-    const b = findBlock(state, m.agent.blockId);
-    if (b) out.push(Decoration.node(b.pos, b.pos + b.node.nodeSize, { class: "ai-touch", "data-ai-agent": m.agent.label }));
-  }
   for (const s of m.suggestions) {
     if (s.status !== "pending") continue;
     const id = s.ops.find((o) => o.blockId)?.blockId;
-    const b = id ? findBlock(state, id) : null;
+    // Content for the end of the page has no block of its own: it shows on the last one.
+    const last = state.doc.lastChild;
+    const b = id ? findBlock(state, id) : last && { node: last, pos: size - last.nodeSize };
     if (!b) continue;
     const end = lastTextblock(b.node, b.pos);
     if (end == null) continue;
     if (m.focus === s.id) out.push(Decoration.node(b.pos, b.pos + b.node.nodeSize, { class: "ai-focus" }));
     out.push(Decoration.widget(end, () => chip(s, m), { key: `sg:${s.id}:${m.focus === s.id ? 1 : 0}:${m.canAccept ? 1 : 0}`, side: 1, stopEvent: () => true, ignoreSelection: true }));
+  }
+  return out;
+}
+
+export function buildDecorations(state: EditorState, m: DecoModel, slot: HTMLElement): DecorationSet {
+  const out = suggestionDecorations(state, m);
+  const size = state.doc.content.size;
+  if (m.sel && m.sel.to > m.sel.from && m.sel.to <= size) out.push(Decoration.inline(m.sel.from, m.sel.to, { class: "ai-sel" }));
+  if (m.slotAt != null && m.slotAt <= size) out.push(Decoration.widget(m.slotAt, () => slot, { key: "ai-slot", side: 1, stopEvent: () => true, ignoreSelection: true }));
+  for (const id of m.created) {
+    const b = findBlock(state, id);
+    if (b) out.push(Decoration.node(b.pos, b.pos + b.node.nodeSize, { class: "ai-new", ...(m.newTag ? { "data-ai-tag": `New · by ${m.newTag}` } : {}) }));
+  }
+  if (m.agent) {
+    const b = findBlock(state, m.agent.blockId);
+    if (b) out.push(Decoration.node(b.pos, b.pos + b.node.nodeSize, { class: "ai-touch", "data-ai-agent": m.agent.label }));
   }
   return DecorationSet.create(state.doc, out);
 }

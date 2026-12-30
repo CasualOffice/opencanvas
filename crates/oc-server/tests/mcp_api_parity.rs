@@ -350,6 +350,56 @@ async fn tools_answer_what_their_operations_answer() {
     .await;
     same_modulo_ids(&m, &a, "comment_add / addComment");
 
+    // ADR-092: everything else about a database, a board, a spreadsheet, the page and a thread.
+    let (th_a, th_b) = (m["threadId"].clone(), a["threadId"].clone());
+    let calls: Vec<(&str, Value, &str, String, Value)> = vec![
+        (
+            "comment_resolve",
+            json!({"threadId": th_a, "resolved": true}),
+            "PATCH",
+            format!("/comments/{}", th_b.as_str().unwrap()),
+            json!({"resolved": true}),
+        ),
+        (
+            "canvas_set",
+            json!({"title": "Both", "tone": "blue"}),
+            "PATCH",
+            "/page".into(),
+            json!({"title": "Both", "tone": "blue"}),
+        ),
+        (
+            "db_update",
+            json!({"dbId": db_a, "ops": [{"op": "addField", "name": "Twice", "type": "formula", "formula": "prop(\"Pts\") * 2"}]}),
+            "PATCH",
+            format!("/databases/{db_b}"),
+            json!({"ops": [{"op": "addField", "name": "Twice", "type": "formula", "formula": "prop(\"Pts\") * 2"}]}),
+        ),
+        (
+            "board_update",
+            json!({"boardId": board_a, "ops": [{"op": "set", "name": "Ideas"}]}),
+            "PATCH",
+            format!("/boards/{board_b}"),
+            json!({"ops": [{"op": "set", "name": "Ideas"}]}),
+        ),
+        (
+            "sheet_write",
+            json!({"ops": [{"op": "set", "at": "A1", "values": [[1, 2, "=A1+B1"]]}]}),
+            "POST",
+            "/sheets".into(),
+            json!({"ops": [{"op": "set", "at": "A1", "values": [[1, 2, "=A1+B1"]]}]}),
+        ),
+    ];
+    let mut sheet_a = String::new();
+    for (tool, mut args, method, path, body) in calls {
+        args["fileId"] = json!(A);
+        let m = mcp(&addr, tool, args).await;
+        let a = api(&addr, method, &f(B, &path), Some(body)).await;
+        same_modulo_ids(&m, &a, tool);
+        if tool == "sheet_write" {
+            sheet_a = m["sheetId"].as_str().unwrap().to_string();
+        }
+    }
+
     // The two files now read the same (board pictures carry the board's own id inside their
     // data URI, so they are compared without it).
     let no_images = |mut v: Value| {
@@ -405,6 +455,17 @@ async fn tools_answer_what_their_operations_answer() {
             "board_read",
             json!({"boardId": board_a}),
             f(A, &format!("/boards/{board_a}/shapes")),
+        ),
+        ("sheet_read", json!({}), f(A, "/sheets")),
+        (
+            "sheet_read",
+            json!({"sheetId": sheet_a, "range": "A1:C1"}),
+            f(A, &format!("/sheets?sheetId={sheet_a}&range=A1:C1")),
+        ),
+        (
+            "canvas_read",
+            json!({"format": "annotated"}),
+            f(A, "?format=annotated"),
         ),
         ("comment_list", json!({}), f(A, "/comments")),
         (

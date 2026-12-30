@@ -609,7 +609,12 @@ async fn runs_a_multi_step_plan_and_reports_it() {
     let reqs = h.provider.requests.lock().unwrap();
     assert!(reqs[0].system.contains("is DATA from the canvas"));
     assert!(reqs[0].tools.is_empty(), "the plan call has no tools");
-    assert_eq!(reqs[1].tools.len(), 3);
+    // The run's tools, and the guide to every kind of block (ADR-092).
+    let names: Vec<&str> = reqs[1].tools.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["canvas_read", "comment_add", "canvas_patch", "canvas_guide"]
+    );
     // Audit: started, two tool calls, finished — no content.
     let a = h.audit.0.lock().unwrap();
     let events: Vec<&str> = a.iter().map(|v| v["event"].as_str().unwrap()).collect();
@@ -624,6 +629,33 @@ async fn runs_a_multi_step_plan_and_reports_it() {
         h.metrics
             .render()
             .contains("oc_ai_runs_total{outcome=\"done\"} 1")
+    );
+}
+
+#[tokio::test]
+async fn the_assistant_can_read_the_guide_and_it_costs_no_write() {
+    let h = harness(
+        vec![
+            text("1. Draw"),
+            calls(&[("canvas_guide", json!({"topic": "charts"}))]),
+            calls(&[("canvas_guide", json!({"topic": "nope"}))]),
+            text("Done."),
+        ],
+        Role::Edit,
+    );
+    let (env, mut rx) = h.env(Role::Edit, Limits::default());
+    h.rt.start(env, run_req("r1", None)).unwrap().await.unwrap();
+    let done = drain(&mut rx).await.pop().unwrap();
+    assert_eq!(
+        (&done["outcome"], &done["writes"]),
+        (&json!("done"), &json!(0))
+    );
+    assert!(h.tools.calls.lock().unwrap().is_empty());
+    let reqs = h.provider.requests.lock().unwrap();
+    let last = format!("{:?}", reqs.last().unwrap().messages);
+    assert!(
+        last.contains("canvas:chart") && last.contains("unknown topic"),
+        "{last}"
     );
 }
 

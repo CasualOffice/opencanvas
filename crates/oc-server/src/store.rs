@@ -712,6 +712,60 @@ impl Store {
         anyhow::bail!("offline_generation upsert kept racing")
     }
 
+    /// The fingerprints of the blocks an agent wrote in a room (docs/45 §4.4), `{blockId: hash}`.
+    /// Redis metadata keeps none: ownership then lives as long as the room is open.
+    pub async fn agent_blocks(
+        &self,
+        room: &str,
+        key: &str,
+    ) -> anyhow::Result<std::collections::HashMap<String, String>> {
+        if self.kv.is_some() {
+            return Ok(Default::default());
+        }
+        let row: Option<String> = sqlx::query_scalar(
+            "SELECT blocks FROM agent_blocks WHERE room_id = ? AND owner_key = ?",
+        )
+        .bind(room)
+        .bind(key)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row
+            .and_then(|b| serde_json::from_str(&b).ok())
+            .unwrap_or_default())
+    }
+
+    /// Replaces them. Only the room's actor writes, one call at a time.
+    pub async fn put_agent_blocks(
+        &self,
+        room: &str,
+        key: &str,
+        blocks: &std::collections::HashMap<String, String>,
+    ) -> anyhow::Result<()> {
+        if self.kv.is_some() {
+            return Ok(());
+        }
+        let _w = self.write_turn().await;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM agent_blocks WHERE room_id = ? AND owner_key = ?")
+            .bind(room)
+            .bind(key)
+            .execute(&mut *tx)
+            .await?;
+        if !blocks.is_empty() {
+            sqlx::query(
+                "INSERT INTO agent_blocks (room_id, owner_key, blocks, updated_at) VALUES (?, ?, ?, ?)",
+            )
+            .bind(room)
+            .bind(key)
+            .bind(serde_json::to_string(blocks)?)
+            .bind(crate::util::now_ms())
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Records a launch `jti`; returns false if it was already used.
     pub async fn use_jti(&self, host: &str, jti: &str, expires_at: i64) -> anyhow::Result<bool> {
         if let Some(kv) = &self.kv {
@@ -1430,6 +1484,11 @@ impl Store {
             .await?;
         sqlx::query("DELETE FROM api_idempotency WHERE expires_at < ?")
             .bind(now)
+            .execute(&self.pool)
+            .await?;
+        // An agent that has not written for a year starts as a stranger again.
+        sqlx::query("DELETE FROM agent_blocks WHERE updated_at < ?")
+            .bind((now - 365 * 86_400) * 1000)
             .execute(&self.pool)
             .await?;
         self.webhook_purge(now * 1000 - crate::webhooks::KEEP_MS)
@@ -2326,6 +2385,7 @@ impl Store {
                 "DELETE FROM sessions WHERE room_id = ?",
                 "DELETE FROM room_assets WHERE room_id = ?",
                 "DELETE FROM room_epochs WHERE room_id = ?",
+                "DELETE FROM agent_blocks WHERE room_id = ?",
             ] {
                 sqlx::query(sql).bind(room).execute(&mut *tx).await?;
             }

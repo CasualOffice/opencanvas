@@ -233,6 +233,7 @@ async fn templates_and_comments_off() {
         user: grant("u_ai", Role::Edit),
         origin: "api:test".into(),
         mode_default: WriteMode::Direct,
+        agent: None,
     };
     let e = tools
         .call(&ctx, "comment_add", json!({"text": "Why?"}))

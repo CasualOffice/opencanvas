@@ -16,12 +16,25 @@ pub mod tools;
 use crate::hosts::HostConfig;
 use tools::WriteMode;
 
+/// A name as it is shown: one line, at most 60 characters. `None` when nothing is left.
+pub fn shown_name(name: &str) -> Option<String> {
+    let name: String = name.chars().filter(|c| !c.is_control()).take(60).collect();
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
 /// A host's `[host.ai]` settings that the tool layer and MCP endpoint read (docs/24 §7.3).
 pub struct HostAi<'a>(pub &'a HostConfig);
 
 impl HostAi<'_> {
     fn str(&self, key: &str) -> Option<&str> {
         self.0.ai.get(key).and_then(|v| v.as_str())
+    }
+
+    /// `name`: what AI is called on this host's pages: the built-in assistant, and people's own
+    /// AI apps in place of the name in their token. Agent accounts keep their own names.
+    pub fn name(&self) -> Option<String> {
+        self.str("name").and_then(shown_name)
     }
 
     /// `mcp = true` turns the MCP endpoint on for this host. Off by default.

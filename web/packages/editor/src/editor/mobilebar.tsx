@@ -45,6 +45,12 @@ export function MobileBar({ editor, role, onComment }: { editor: Editor; role: R
       vv.removeEventListener("scroll", f);
     };
   }, []);
+  // What else sits at the bottom (the AI bars) stays above the toolbar, and so above the keyboard.
+  useEffect(() => {
+    const root = document.documentElement.style;
+    root.setProperty("--kb", `${kb}px`);
+    return () => void root.removeProperty("--kb");
+  }, [kb]);
   const [keep, setKeep] = useState(false);
   useEffect(() => {
     if (st.focused) setKeep(true);

@@ -41,6 +41,8 @@ pub struct ToolForward {
     pub mode: String,
     pub name: String,
     pub args: Value,
+    #[serde(default)]
+    pub agent: Option<crate::room::runs::AgentInfo>,
 }
 
 /// How long a non-owner keeps looking for the owner while the room moves.
@@ -85,6 +87,7 @@ pub(super) async fn forward(
         mode: ctx.mode_default.as_str().to_string(),
         name: name.to_string(),
         args: args.clone(),
+        agent: ctx.agent.clone(),
     };
     let body = match serde_json::to_vec(&fwd) {
         Ok(b) => b,
@@ -200,6 +203,7 @@ pub async fn serve_forward(
                 user: fwd.grant.clone(),
                 origin: fwd.origin.clone(),
                 mode_default: WriteMode::parse(&fwd.mode),
+                agent: fwd.agent.clone(),
             };
             let out = LiveTools::new(state.clone())
                 .call_owned(&ctx, &fwd.name, fwd.args.clone())

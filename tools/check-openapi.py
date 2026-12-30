@@ -38,9 +38,10 @@ SOURCES = ["routes/v1/*.rs", "routes/api.rs", "routes/import.rs", "routes/export
            "authz.rs", "ai/tools.rs", "ai/tools/*.rs"]
 # Codes in those files that are not API error codes: editor-session errors and board image
 # exports (editor routes), the room's own
-# restore answers, CSV values, and the editor-only live block session routes (LIVE-01).
+# restore answers, CSV values, and the editor-only live block session routes (LIVE-01),
+# and answers of MCP tools that have no API operation (docs/45).
 NOT_API = {"TICKET_INVALID", "TRUE", "VERSION_INVALID", "BOARD_NOT_FOUND", "LIVE_NOT_EMBEDDED",
-           "LIVE_NO_ACCESS", "LIVE_GONE"}
+           "LIVE_NO_ACCESS", "LIVE_GONE", "RUN_STOPPED", "SECTION_NOT_FOUND"}
 
 
 def source_codes() -> set[str]:

@@ -42,6 +42,9 @@ pub fn stamp_from(json: &str, user: &Value, from: Option<&Value>) -> Arc<str> {
         Ok(Value::Object(mut state)) => {
             state.insert("user".into(), user.clone());
             state.remove("from");
+            // Only the server says that an agent is at work (docs/45 §4.3).
+            state.remove("agent");
+            state.remove("run");
             if let Some(f) = from {
                 state.insert("from".into(), f.clone());
             }
@@ -192,6 +195,14 @@ mod tests {
         let out: Value = serde_json::from_str(&stamp("{}", &grant_user)).unwrap();
         assert_eq!(out["user"]["id"], "u_a");
         assert_eq!(&*stamp("null", &grant_user), "null");
+    }
+
+    #[test]
+    fn a_client_cannot_pass_as_an_agent_or_invent_a_run() {
+        let me = json!({"id": "u_a", "name": "Alice"});
+        let sent = json!({"agent": true, "run": {"id": "r", "client": "Claude"}, "cursor": 1});
+        let out: Value = serde_json::from_str(&stamp(&sent.to_string(), &me)).unwrap();
+        assert_eq!(out, json!({"user": me, "cursor": 1}));
     }
 
     #[test]

@@ -42,6 +42,8 @@ pub struct WsConfig {
     pub public_links: Option<bool>,
     /// `WS_PUBLIC_LINK_MAX_ROLE=view|comment|edit`.
     pub public_link_max_role: Option<String>,
+    /// `WS_AI_TOKENS=off`: nobody may connect their own AI app with a personal token.
+    pub ai_tokens: bool,
     /// Web app files (`web/packages/workspace/dist`); absent = a plain status page.
     pub web_dir: PathBuf,
     /// `WS_SECURE_COOKIES=0` for plain-HTTP trials; on by default when the public URL is https.
@@ -70,6 +72,11 @@ impl WsConfig {
             database_url.starts_with("sqlite:") || database_url.starts_with("mysql:"),
             "WS_DATABASE_URL must be sqlite:… or mysql:… (MySQL 8 / MariaDB 10.6+)"
         );
+        let ai_tokens = match var("WS_AI_TOKENS").as_deref() {
+            None | Some("on") => true,
+            Some("off") => false,
+            Some(v) => anyhow::bail!("WS_AI_TOKENS must be on or off, got {v:?}"),
+        };
         let public_links = match var("WS_PUBLIC_LINKS").as_deref() {
             None => None,
             Some("on" | "true" | "1") => Some(true),
@@ -101,6 +108,7 @@ impl WsConfig {
             bind,
             public_url,
             database_url,
+            ai_tokens,
             public_links,
             public_link_max_role,
         })
@@ -118,6 +126,7 @@ impl WsConfig {
             host_id: "workspace".into(),
             public_links: None,
             public_link_max_role: None,
+            ai_tokens: true,
             web_dir: dir.join("web"),
             secure_cookies: Some(false),
         }

@@ -43,7 +43,7 @@ pub fn router() -> Router<Ws> {
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY))
 }
 
-fn err(status: StatusCode, msg: &str) -> Response {
+pub(crate) fn err(status: StatusCode, msg: &str) -> Response {
     (status, Json(json!({"error": msg}))).into_response()
 }
 
@@ -78,7 +78,13 @@ fn bearer(h: &HeaderMap) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-fn signed(ws: &Ws, h: &HeaderMap, method: &Method, uri: &OriginalUri, body: &[u8]) -> bool {
+pub(crate) fn signed(
+    ws: &Ws,
+    h: &HeaderMap,
+    method: &Method,
+    uri: &OriginalUri,
+    body: &[u8],
+) -> bool {
     let sig = h
         .get("x-opencanvas-signature")
         .and_then(|v| v.to_str().ok())
@@ -224,7 +230,7 @@ fn pct_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-async fn idem_get(ws: &Ws, key: &str) -> Option<String> {
+pub(crate) async fn idem_get(ws: &Ws, key: &str) -> Option<String> {
     sqlx::query_scalar::<_, String>("SELECT result FROM idempotency WHERE k = ?")
         .bind(key)
         .fetch_optional(&ws.db.pool)
@@ -233,7 +239,7 @@ async fn idem_get(ws: &Ws, key: &str) -> Option<String> {
         .flatten()
 }
 
-async fn idem_put(ws: &Ws, key: &str, result: &str) {
+pub(crate) async fn idem_put(ws: &Ws, key: &str, result: &str) {
     let _ = sqlx::query(sqlx::AssertSqlSafe(format!(
         "{} INTO idempotency (k, result, at) VALUES (?, ?, ?)",
         ws.db.insert_ignore()
@@ -336,7 +342,7 @@ async fn save(
 }
 
 /// Creates a canvas next to `like` with its shares (copies, live block files).
-async fn create_beside(
+pub(crate) async fn create_beside(
     ws: &Ws,
     like: &Canvas,
     name: &str,
@@ -814,6 +820,7 @@ async fn access(
         "role": role.engine(),
         "name": c.name,
         "path": path,
+        "owner": c.created_by == q.user_id,
         "callbackToken": callback_token(&ws.secrets.token_key, &c.id, &q.user_id),
     }))
     .into_response()
@@ -835,6 +842,13 @@ async fn create_file(
     h: HeaderMap,
     body: Bytes,
 ) -> Response {
+    // Over MCP there is no callback token: the signed body names the person (docs/05 §5).
+    if bearer(&h).is_none() {
+        if !signed(&ws, &h, &method, &uri, &body) {
+            return err(StatusCode::UNAUTHORIZED, "bad signature");
+        }
+        return crate::agents::create_page(&ws, &h, &body).await;
+    }
     let Ok(q) = serde_json::from_slice::<CreateQ>(&body) else {
         return err(StatusCode::BAD_REQUEST, "expected JSON");
     };

@@ -123,7 +123,9 @@ impl From<ToolError> for Problem {
             // docs/27 §4.2: a stale block is a failed precondition, with the fresh block.
             ToolError::Stale(fresh) => Problem::new(StatusCode::PRECONDITION_FAILED, code, message)
                 .with("fresh", fresh.get("data").cloned().unwrap_or(fresh)),
-            ToolError::ConfirmationRequired(_) => Problem::new(StatusCode::CONFLICT, code, message),
+            ToolError::ConfirmationRequired(_) | ToolError::Stopped(_) => {
+                Problem::new(StatusCode::CONFLICT, code, message)
+            }
             ToolError::Unavailable(_) => {
                 Problem::new(StatusCode::SERVICE_UNAVAILABLE, code, message)
                     .header(header::RETRY_AFTER, "2")

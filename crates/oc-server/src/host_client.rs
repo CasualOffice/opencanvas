@@ -325,6 +325,8 @@ pub struct AccessDetail {
     pub updated_by: Option<String>,
     /// GRAPH-01 (optional): the space the file is in; else the first segment of `path`.
     pub space: Option<String>,
+    /// docs/45 §5A.4 (optional): the person made this file.
+    pub owner: bool,
 }
 
 impl Default for HostClient {
@@ -598,14 +600,15 @@ impl HostClient {
         let req = client
             .request(method, url)
             .timeout(Duration::from_secs(timeout))
-            .bearer_auth(token)
             .header("X-OpenCanvas-Signature", sig);
         // Also in a header of its own: some hosts never see `Authorization` (Mattermost strips
-        // it before a plugin's ServeHTTP). Not signed, like the bearer (docs/05 §5).
+        // it before a plugin's ServeHTTP). Not signed, like the bearer (docs/05 §5). A call without
+        // a token carries neither, so a host can tell "no person" from a bad token.
         let req = if token.is_empty() {
             req
         } else {
-            req.header("X-OpenCanvas-Callback-Token", token)
+            req.bearer_auth(token)
+                .header("X-OpenCanvas-Callback-Token", token)
         };
         req.body(body)
     }
@@ -1232,8 +1235,69 @@ fn parse_access(v: &serde_json::Value) -> Result<AccessDetail, HostError> {
             updated_at: role.and(text("updatedAt", 40)),
             updated_by: role.and(text("updatedBy", 200)),
             space: role.and(text("space", 200)),
+            owner: role.is_some() && v["owner"].as_bool() == Some(true),
             role,
         })
+    }
+}
+
+impl HostClient {
+    /// A signed JSON call without a bearer (docs/45 §5A.6, docs/05 §5): the signature is the
+    /// proof, and the body names the person. `Ok(None)` when the host does not implement it (404,
+    /// 405, 501); `Err` carries the host's status and, when it gave one, its `error` text.
+    pub async fn signed_json(
+        &self,
+        host: &HostConfig,
+        op: &'static str,
+        path: &[&str],
+        body: &serde_json::Value,
+        idempotency_key: Option<&str>,
+    ) -> Result<Option<Result<serde_json::Value, (StatusCode, String)>>, HostError> {
+        let started = std::time::Instant::now();
+        let r = async {
+            let url = Self::url(host, path)?;
+            let body = serde_json::to_vec(body).map_err(|e| HostError::Body(e.to_string()))?;
+            let mut req = self
+                .request(host, "", Method::POST, url, body, 10)
+                .header(header::CONTENT_TYPE, "application/json");
+            if let Some(k) = idempotency_key {
+                req = req.header("Idempotency-Key", k);
+            }
+            let res = req.send().await?;
+            let status = res.status();
+            if matches!(
+                status,
+                StatusCode::NOT_FOUND
+                    | StatusCode::METHOD_NOT_ALLOWED
+                    | StatusCode::NOT_IMPLEMENTED
+            ) {
+                return Ok(None);
+            }
+            if status.is_server_error() {
+                return Err(HostError::Status(status));
+            }
+            let bytes = res.bytes().await?;
+            if bytes.len() > 1024 * 1024 {
+                return Err(HostError::Body("answer too large".into()));
+            }
+            if !status.is_success() {
+                let why = serde_json::from_slice::<serde_json::Value>(&bytes)
+                    .ok()
+                    .and_then(|v| v["error"].as_str().map(|e| e.chars().take(300).collect()))
+                    .unwrap_or_default();
+                return Ok(Some(Err((status, why))));
+            }
+            if bytes.is_empty() {
+                return Ok(Some(Ok(serde_json::Value::Null)));
+            }
+            serde_json::from_slice(&bytes)
+                .map(|v| Some(Ok(v)))
+                .map_err(|e| HostError::Body(e.to_string()))
+        }
+        .await;
+        let result = r.as_ref().map_or_else(err_class, |_| "ok");
+        self.record(host, op, result, started);
+        r
     }
 }
 

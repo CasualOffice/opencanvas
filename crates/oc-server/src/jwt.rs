@@ -443,6 +443,12 @@ pub struct McpClaims {
     pub files: Option<Vec<String>>,
     #[serde(default)]
     pub client_id: Option<String>,
+    /// The registered app's name, shown to people while it writes (docs/45 §4.3).
+    #[serde(default)]
+    pub client_name: Option<String>,
+    /// The subject is an agent with its own account (docs/45 §5A).
+    #[serde(default)]
+    pub agent: bool,
 }
 
 /// Longest MCP token lifetime we accept (docs/24 §7.1: ≤ 15 min).

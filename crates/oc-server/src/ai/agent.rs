@@ -21,7 +21,7 @@ use super::provider::{
     ChatRequest, ModelProvider, Msg, Part, ProviderError, Role as MsgRole, ToolDef, Usage,
     probe_tools,
 };
-use super::tools::{CanvasTools, Scope, ToolCtx, ToolError, ToolSpec, WriteMode};
+use super::tools::{self, CanvasTools, Scope, ToolCtx, ToolError, ToolSpec, WriteMode};
 use crate::grant::{Grant, Role};
 use crate::metrics::Metrics;
 
@@ -825,7 +825,7 @@ impl RunState<'_> {
     }
 
     async fn go(&mut self, tools_ok: bool) -> Result<String, Stop> {
-        let specs: Vec<ToolSpec> = match (self.rt.tools.get(), tools_ok) {
+        let mut specs: Vec<ToolSpec> = match (self.rt.tools.get(), tools_ok) {
             (Some(t), true) => t
                 .specs()
                 .into_iter()
@@ -833,6 +833,16 @@ impl RunState<'_> {
                 .collect(),
             _ => Vec::new(),
         };
+        if self.mode == RunMode::Edit && !specs.is_empty() {
+            specs.push(ToolSpec {
+                name: tools::GUIDE,
+                description: tools::GUIDE_ABOUT,
+                input_schema: json!({"type": "object", "properties":
+                    {"topic": {"type": "string", "enum": tools::guide_topics()}}}),
+                scope: Scope::Read,
+                read_only: true,
+            });
+        }
         let defs: Vec<ToolDef> = specs
             .iter()
             .map(|s| ToolDef {
@@ -900,6 +910,7 @@ impl RunState<'_> {
                 Some("direct") => WriteMode::Direct,
                 _ => WriteMode::Suggest,
             },
+            agent: None,
         };
         loop {
             let res = self.call(&system, &messages, &defs).await?;
@@ -976,7 +987,7 @@ impl RunState<'_> {
                 Vec::new(),
             ));
         };
-        let tools = self.rt.tools.get().ok_or(Stop::Error("no tools".into()))?;
+        let live = self.rt.tools.get().ok_or(Stop::Error("no tools".into()))?;
         if !spec.read_only {
             if self.writes >= self.env.host_ai.limits.max_writes_per_run {
                 return Err(Stop::Limit("writes"));
@@ -991,7 +1002,16 @@ impl RunState<'_> {
             }
             self.writes += 1;
         }
-        let out = tools.call(ctx, name, input).await;
+        let out = match name {
+            // The server's own text, not canvas content.
+            tools::GUIDE => {
+                return Ok(match tools::guide(&input) {
+                    Ok(v) => (v.to_string(), true, None, None, Vec::new()),
+                    Err(e) => (e.to_string(), false, Some("bad_input"), None, Vec::new()),
+                });
+            }
+            _ => live.call(ctx, name, input).await,
+        };
         Ok(match out {
             Ok(v) => {
                 let block = v["blockId"]
@@ -1019,6 +1039,7 @@ impl RunState<'_> {
                     ToolError::ConfirmationRequired(m) => ("confirmation_required", m),
                     ToolError::Internal(_) => ("internal", "internal error".to_string()),
                     ToolError::Unavailable(m) => ("unavailable", m),
+                    ToolError::Stopped(m) => ("stopped", m),
                 };
                 (
                     format!("error {code}: {msg}"),
