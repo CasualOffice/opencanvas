@@ -168,8 +168,9 @@ export function syncLinked(doc: Y.Doc, block: string, snap: LinkedDb, structure:
 /**
  * After someone edits a live view: the field cells that differ from the database, to write back
  * (`text` as typed), and formulas or header edits put back. `refused` counts formulas refused.
+ * `only`: just these cells (`row:column`), when others may differ because the view is behind.
  */
-export function linkedEdits(doc: Y.Doc, block: string, snap: LinkedDb): { writes: { row: string; field: string; text: string }[]; refused: number } {
+export function linkedEdits(doc: Y.Doc, block: string, snap: LinkedDb, only?: ReadonlySet<string>): { writes: { row: string; field: string; text: string }[]; refused: number } {
   const s = firstSheet(doc, block);
   const out = { writes: [] as { row: string; field: string; text: string }[], refused: 0 };
   if (!s) return out;
@@ -183,6 +184,7 @@ export function linkedEdits(doc: Y.Doc, block: string, snap: LinkedDb): { writes
     for (const r of snap.rows)
       snap.fields.forEach((f, i) => {
         const k = `${r.id}:${f.id}`;
+        if (only && !only.has(k)) return;
         const was = r.cells[i] ?? "";
         const now = input(k);
         if (now === was || !cells.has(k) && !was) return;

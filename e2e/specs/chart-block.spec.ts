@@ -122,6 +122,10 @@ test("SHEET-06: a database chart, and the database as a live spreadsheet edited 
   const r = await new AxeBuilder({ page }).include(['iframe[name="oc"]', "[data-chart] .occh"]).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   expect(r.violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
+  await sam.page.route(/SheetLink-.*\.js/, async (r) => {
+    await new Promise((f) => setTimeout(f, 3000));
+    await r.continue();
+  });
   // 8a: Open as spreadsheet, the live view: a header row of field names, a row per record.
   await db(priya.oc).getByRole("button", { name: "Database options" }).click();
   await priya.oc.getByRole("button", { name: "Open as spreadsheet…" }).click();
@@ -137,7 +141,8 @@ test("SHEET-06: a database chart, and the database as a live spreadsheet edited 
   await names(priya.oc).nth(0).press("Enter");
   await expect(cell(priya.oc, 1, 0)).toHaveText("Venue hire", { timeout: 10_000 });
   await expect(cell(sam.oc, 1, 0)).toHaveText("Venue hire", { timeout: 15_000 });
-  // The sheet to the database: Sam types over a field cell; the record changes for Priya.
+  // The sheet to the database: Sam types over a field cell; the record changes for Priya. The
+  // code that links the two is still on its way to Sam's browser: what he types is kept.
   await cell(sam.oc, 2, 0).click();
   await sam.page.keyboard.type("Catering");
   await sam.page.keyboard.press("Enter");

@@ -22,9 +22,11 @@ interface Props {
   env: BlockEnv;
   /** True for one person present (the lowest client id), who repairs structure on open. */
   leader: () => boolean;
+  /** Cells typed in before this loaded (early.ts); emptied once they are in the database. */
+  early: Set<string>;
 }
 
-export function SheetLink({ doc, block, dbDoc, dbId, env, leader }: Props) {
+export function SheetLink({ doc, block, dbDoc, dbId, env, leader, early }: Props) {
   injectChartCss();
   const [name, setName] = useState<string | null>(null);
   const canEdit = env.role === "edit";
@@ -41,21 +43,10 @@ export function SheetLink({ doc, block, dbDoc, dbId, env, leader }: Props) {
         setName(snap.name || "Database");
         if (canEdit) s.syncLinked(doc, block, snap, structure);
       };
-      void push(leader());
-      const dbRoot = dbDoc.getMap("databases");
-      const onDb = (_: unknown, tr: Y.Transaction) => {
-        if (tr.origin !== s.LINK_ORIGIN) void push(tr.local);
-      };
-      dbRoot.observeDeep(onDb);
-      cleanup.push(() => dbRoot.unobserveDeep(onDb));
-      const bm = s.blockMap(doc, block);
-      if (!bm || !canEdit) return;
-      let warned = false;
-      const onSheet = async (_: unknown, tr: Y.Transaction) => {
-        if (!tr.local || tr.origin === s.LINK_ORIGIN) return;
+      const write = async (only?: ReadonlySet<string>) => {
         const snap = await linkedSnapshot(dbDoc, dbId, users);
         if (off || !snap) return;
-        const out = s.linkedEdits(doc, block, snap);
+        const out = s.linkedEdits(doc, block, snap, only);
         for (const w of out.writes) {
           const f = snap.fields.find((x) => x.id === w.field)!;
           d.setCell(dbDoc, dbId, w.row, w.field, d.coerce(w.text, f.type as never, users));
@@ -64,6 +55,25 @@ export function SheetLink({ doc, block, dbDoc, dbId, env, leader }: Props) {
           warned = true;
           env.toast("Formulas go in the columns to the right of the database’s fields.");
         }
+      };
+      let warned = false;
+      const first = async () => {
+        if (canEdit && early.size) await write(new Set(early));
+        if (off) return;
+        early.clear();
+        await push(leader());
+      };
+      void first();
+      const dbRoot = dbDoc.getMap("databases");
+      const onDb = (_: unknown, tr: Y.Transaction) => {
+        if (tr.origin !== s.LINK_ORIGIN) void push(tr.local);
+      };
+      dbRoot.observeDeep(onDb);
+      cleanup.push(() => dbRoot.unobserveDeep(onDb));
+      const bm = s.blockMap(doc, block);
+      if (!bm || !canEdit) return;
+      const onSheet = (_: unknown, tr: Y.Transaction) => {
+        if (tr.local && tr.origin !== s.LINK_ORIGIN) void write();
       };
       bm.observeDeep(onSheet);
       cleanup.push(() => bm.unobserveDeep(onSheet));

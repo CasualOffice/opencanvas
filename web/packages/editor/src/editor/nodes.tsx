@@ -10,7 +10,8 @@ import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import Image from "@tiptap/extension-image";
 import CodeBlock from "@tiptap/extension-code-block";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
-import type * as Y from "yjs";
+import * as Y from "yjs";
+import { collectEdits } from "./chart/early";
 import { Ic } from "../icons";
 import { useBridge, bridge, type Bridge } from "../lib/bridge";
 import { createStore, toast, useStore } from "../lib/store";
@@ -723,13 +724,18 @@ function SpreadsheetView({ node }: ReactNodeViewProps) {
   const linkMap = (part.doc?.getMap("sheets").get(sheetId) as Y.Map<unknown> | undefined)?.get("link") as Y.Map<unknown> | undefined;
   const linkDb = String(linkMap?.get("db") ?? "");
   const dbPart = usePartDoc(b, linkDb, ref);
+  const early = useRef(new Set<string>());
+  useEffect(() => {
+    const m = linkDb ? part.doc?.getMap("sheets").get(sheetId) : null;
+    return m instanceof Y.Map ? collectEdits(m, early.current) : undefined;
+  }, [part.doc, sheetId, linkDb]);
   const { Comp: SheetBlock, failed, wrap } = useRetryingLazy(loadSheetBlock);
   const appSheet = useIsAppRoot(sheetId);
   const ph = <BlockPlaceholder info={{ kind: "sheet" }} failed={failed} />;
   return (
     <NodeViewWrapper className="stubhost wideblock" data-sheet={sheetId}>
       <div contentEditable={false} ref={ref}>
-        {linkDb && part.doc ? <Suspense fallback={null}><SheetLinkLazy doc={part.doc} block={sheetId} dbDoc={dbPart.doc} dbId={linkDb} env={part.env} leader={() => isLeader(b)} /></Suspense> : null}
+        {linkDb && part.doc ? <Suspense fallback={null}><SheetLinkLazy doc={part.doc} block={sheetId} dbDoc={dbPart.doc} dbId={linkDb} env={part.env} leader={() => isLeader(b)} early={early.current} /></Suspense> : null}
         {part.doc ? wrap(<Suspense fallback={ph}><SheetBlock key={appSheet ? "app" : "doc"} doc={part.doc} blockId={sheetId} env={appSheet ? { ...part.env, app: true } : part.env} awareness={b.awareness ?? undefined} chart={ChartLazy} /></Suspense>, ph) : ph}
       </div>
     </NodeViewWrapper>

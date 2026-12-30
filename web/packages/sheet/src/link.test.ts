@@ -92,4 +92,14 @@ describe("live view", () => {
     // The refused formula is put back.
     expect(cellsOf(doc, b).cells["r1:f1"]).toBe("Venue hire");
   });
+
+  it("writes back only the cells asked for, when the rest of the view is behind", () => {
+    const doc = new Y.Doc();
+    const b = createSheetFrom(doc, "x", [], { db: "d1", snap: db() });
+    const cells = (doc.getMap<Y.Map<unknown>>("sheets").get(b)!.get("sheets") as Y.Map<Y.Map<unknown>>).values().next().value!.get("cells") as Y.Map<Y.Map<unknown>>;
+    cells.get("r2:f1")!.set("in", "Catering");
+    const now = db();
+    now.rows[0].cells[0] = "Hall"; // renamed in the database; the view still says "Venue hire"
+    expect(linkedEdits(doc, b, now, new Set(["r2:f1"])).writes).toEqual([{ row: "r2", field: "f1", text: "Catering" }]);
+  });
 });

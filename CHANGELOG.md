@@ -64,6 +64,8 @@ them. See the Workspace guide, 6a.
 
 ### Fixed
 
+- A database opened as a spreadsheet keeps what you type in the moment before the two are linked; it was replaced by
+  the old value.
 - Workspace: secondary buttons were drawn as misaligned pills, an icon sat under the hide-sidebar button, and
   the text of a setting was squeezed beside its field on phones.
 - Accepting an AI suggestion that replaces, deletes or adds blocks now changes the page. Before, it was
