@@ -508,14 +508,12 @@ pub fn board_read(doc: &Doc, input: &Value) -> Result<Value, ToolError> {
             ];
             let mut more = s.as_object().cloned().unwrap_or_default();
             more.retain(|k, _| !short.contains(&k.as_str()));
-            for k in ["src"] {
-                if more
-                    .get(k)
-                    .and_then(Value::as_str)
-                    .is_some_and(|x| x.len() > 2_000)
-                {
-                    more.insert(k.into(), json!("(an image inside the page)"));
-                }
+            if more
+                .get("src")
+                .and_then(Value::as_str)
+                .is_some_and(|x| x.len() > 2_000)
+            {
+                more.insert("src".into(), json!("(an image inside the page)"));
             }
             if !more.is_empty() {
                 v["more"] = Value::Object(more);
