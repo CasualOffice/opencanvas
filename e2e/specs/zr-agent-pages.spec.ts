@@ -82,7 +82,8 @@ test("a page fills in live; Keep ends it; a person's words only get suggestions"
   expect(s.data.mode).toBe("suggest");
   await mcp("run_finish", { fileId });
   await expect(priya.oc.getByText("Nova: 1 to review").first()).toBeVisible();
-  await expect(priya.oc.locator(".ai-del")).toContainText("Ask legal.");
+  // A name cursor standing between the words splits the struck text into two elements.
+  await expect.poll(async () => (await priya.oc.locator(".ai-del").allTextContents()).join("")).toBe("The lease may end sooner. Ask legal.");
   // The old words show once, struck where they stand.
   expect((await editor(priya).innerText()).split("Ask legal.").length).toBe(2);
   await expect(editor(sam)).toContainText(/Ask legal\./);
@@ -108,6 +109,20 @@ test("AI text is typed out behind its cursor while a person writes", async ({ br
   await expect.poll(() => seenBy(sam)).toContain("Risks and costs");
   await expect.poll(() => seenBy(sam), { timeout: 15_000 }).toContain(text);
   await expect.poll(() => seenBy(priya)).toContain(text);
+  await close(priya, sam);
+});
+
+test("someone can write in the paragraph AI is still typing", async ({ browser }) => {
+  const { priya, sam, write } = await page(browser);
+  const text = "Harbour Street has the most seats, but the rent goes up in the second year and the lease is long.";
+  const seen = () => editor(sam).evaluate((el) => (el as HTMLElement).innerText);
+  await expect(editor(sam).locator(".ag-caret")).toHaveCount(1);
+  await write(0, text);
+  await expect.poll(async () => /Harbour/.test(await seen())).toBe(true);
+  expect(await seen()).not.toContain("the lease is long.");
+  await clickEndOf(sam, "Harbour Street");
+  await sam.page.keyboard.type(" We need 60 seats.", { delay: 40 });
+  for (const p of [sam, priya]) await expect(editor(p).locator("p", { hasText: "Harbour" })).toContainText(/the lease is long\..* We need 60 seats\./, { timeout: 10_000 });
   await close(priya, sam);
 });
 

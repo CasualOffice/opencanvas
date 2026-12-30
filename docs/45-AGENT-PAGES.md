@@ -74,6 +74,8 @@ databases and boards, self-hosting, and any MCP client.
 **A limit to be honest about.** MCP delivers a tool call's arguments whole, so an external agent's
 text cannot stream letter by letter. the text arrives section by section, and each browser types it out behind
 the agent's named cursor (ADR-094, owner 2026-12-30). The document holds the whole text from the start.
+When someone stands in a paragraph that is still being typed, the rest of it shows at once, so their words
+never land inside the agent's sentence.
 Only the built-in Assistant, whose model stream we hold, could write word by word.
 
 ## 4. Design

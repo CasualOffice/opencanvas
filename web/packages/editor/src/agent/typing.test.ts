@@ -114,6 +114,38 @@ describe("an AI types like a person", () => {
     expect(shown()).toContain(TEXT);
   });
 
+  it("shows the rest of a paragraph at once when you step into it, and types on elsewhere", () => {
+    write(() => root().insert(1, [block("b", TEXT), block("c", TEXT)]), "c");
+    run_for(600);
+    expect(shown().length).toBeLessThan(5 + TEXT.length);
+    // Your cursor would stand at the edge of hidden text, and letters could land on either side.
+    editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1);
+    expect(shown()).toBe("Mine." + TEXT);
+    run_for(700);
+    expect(shown().length).toBeGreaterThan(5 + TEXT.length);
+    expect(shown().length).toBeLessThan(5 + 2 * TEXT.length);
+  });
+
+  it("does not hide words added to the paragraph you are in", () => {
+    presence(run({ blockId: "a" }));
+    editor.commands.setTextSelection(3);
+    vi.spyOn(editor.view, "hasFocus").mockReturnValue(true);
+    write(() => ((root().get(0) as Y.XmlElement).get(0) as Y.XmlText).insert(4, " and yours"), "a");
+    expect(shown()).toBe("Mine and yours.");
+  });
+
+  it("leaves also when you stepped into the last words of an agent that has gone", () => {
+    write(() => root().insert(1, [block("b", TEXT.repeat(3))]), "b", account);
+    run_for(300);
+    presence(null);
+    run_for(2600);
+    expect(shown().length).toBeLessThan(5 + 3 * TEXT.length);
+    editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1);
+    expect(shown()).toBe("Mine." + TEXT.repeat(3));
+    run_for(3000);
+    expect(carets()).toHaveLength(0);
+  });
+
   it("shows an agent account with its own name and colour, and it leaves when done", () => {
     write(() => root().insert(1, [block("b", TEXT)]), "b", account);
     run_for(500);

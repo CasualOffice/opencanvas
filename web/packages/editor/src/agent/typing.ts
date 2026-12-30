@@ -156,6 +156,20 @@ export function follow(old: PMNode, doc: PMNode, units: Unit[]): { units: Unit[]
   return { units: moved, added };
 }
 
+/**
+ * Text still to come in the paragraph you stand in is shown at once: a cursor at the edge of hidden
+ * text belongs to neither side, so the browser would put your letters now before it, now after it.
+ */
+function stepInto(state: EditorState, units: Unit[]): Unit[] {
+  const { from, to } = state.selection;
+  return units.map((u) => {
+    if (u.w.done) return u;
+    const at = state.doc.resolve(u.from);
+    const mine = u.w.atom ? from < u.to && to > u.from : from <= at.end() && to >= at.start();
+    return mine ? { ...u, w: { ...u.w, started: true, done: true, shown: u.to - u.from } } : u;
+  });
+}
+
 const weight = (u: Unit) => (u.w.atom ? 14 : Math.max(1, u.to - u.from - u.w.shown));
 
 /** The end of the last text in a block, or the block itself when it has none of its own. */
@@ -320,7 +334,14 @@ export function installTyping(editor: Editor, awareness: Awareness): () => void 
   const loop = (t: number) => {
     raf = 0;
     if (!view || view.isDestroyed) return;
-    if (!units().some((u) => !u.w.done)) return tell();
+    if (!units().some((u) => !u.w.done)) {
+      // Someone may have stepped into the last of it.
+      agents.forEach((a, who) => {
+        a.cps = 0;
+        if (!a.here) leave(who);
+      });
+      return tell();
+    }
     // Redrawing would break an input method's composition.
     if (!view.composing && t - last >= 30) {
       if (calm()) flush();
@@ -380,10 +401,12 @@ export function installTyping(editor: Editor, awareness: Awareness): () => void 
       state: {
         init: () => [],
         apply(tr, old, before, after) {
-          if (!tr.docChanged) return old;
+          if (!tr.docChanged) return tr.selectionSet && old.length ? stepInto(after, old) : old;
           const yjs = (tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin;
           if (!yjs)
-            return old.length ? old.map((u) => ({ ...u, from: tr.mapping.map(u.from, u.w.atom ? 1 : -1), to: tr.mapping.map(u.to, u.w.atom ? -1 : 1) })).filter((u) => u.to >= u.from) : old;
+            return old.length
+              ? stepInto(after, old.map((u) => ({ ...u, from: tr.mapping.map(u.from, u.w.atom ? 1 : -1), to: tr.mapping.map(u.to, u.w.atom ? -1 : 1) })).filter((u) => u.to >= u.from))
+              : old;
           const who = [...agents].find(([, a]) => a.typing)?.[0];
           if (who == null && !old.length) return old;
           const f = follow(before.doc, after.doc, old);
@@ -393,7 +416,9 @@ export function installTyping(editor: Editor, awareness: Awareness): () => void 
           a.spot = null;
           // Only the last finished piece is still needed: the cursor stands there.
           const keep = f.units.filter((u) => !u.w.done);
-          return [...keep, ...f.added.map(({ from, to, atom }) => ({ from, to, w: { who, atom, shown: 0, started: false, done: false } }))];
+          const next = [...keep, ...f.added.map(({ from, to, atom }) => ({ from, to, w: { who, atom, shown: 0, started: false, done: false } }))];
+          // Without focus the selection is only where it was left, not where someone writes.
+          return view?.hasFocus() ? stepInto(after, next) : next;
         },
       },
       props: { decorations: (st) => (agents.size ? draw(st, agents) : null) },
