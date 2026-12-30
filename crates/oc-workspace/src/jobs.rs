@@ -89,6 +89,7 @@ pub async fn sweep(ws: &Ws, now: i64) -> anyhow::Result<SweepReport> {
 }
 
 pub fn spawn(ws: Ws) {
+    crate::agents::watch(ws.clone());
     tokio::spawn(async move {
         let mut every = tokio::time::interval(Duration::from_secs(3600));
         loop {

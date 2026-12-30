@@ -220,7 +220,7 @@ async function accessCallback(req, res) {
   // `path` (optional, ≤ 200 characters, shown as text): where the file lives, for the live
   // block's header ("from Acme Docs › Sprint planning"). Ours: the canvas a live file was made in.
   const where = f.path || (f.parent && meta.files[f.parent] ? `Acme Docs › ${meta.files[f.parent].name}` : "");
-  return send(res, 200, { role, name: f.name, ...(where ? { path: where.slice(0, 200) } : {}), callbackToken: callbackToken(f.id, q.userId) });
+  return send(res, 200, { role, name: f.name, ...(f.owner === q.userId ? { owner: true } : {}), ...(where ? { path: where.slice(0, 200) } : {}), callbackToken: callbackToken(f.id, q.userId) });
 }
 
 // Links (docs/05 §2d-bis, LINK-03): many `/access` answers in one call, for "Linked from" and
@@ -245,6 +245,8 @@ async function accessBatchCallback(req, res) {
 async function createFileCallback(req, res) {
   const body = await readBody(req);
   let q; try { q = JSON.parse(body.toString("utf8")); } catch { return send(res, 400, { error: "expected JSON" }); }
+  // Over MCP (docs/05 §7a) there is no callback token: the signed body names the person.
+  if (!req.headers.authorization && !req.headers["x-opencanvas-callback-token"]) return createPageCallback(req, res, body, q);
   const parent = meta.files[q.parentFileId];
   if (!parent) return send(res, 404, { error: "no such canvas" });
   const auth = checkCallback(req, parent.id, body);
@@ -259,6 +261,26 @@ async function createFileCallback(req, res) {
   saveMeta();
   console.log(`live block file ${id} for ${parent.id}`);
   return send(res, 201, { fileId: id });
+}
+
+// `canvas_create`: a page for `userId`, next to `parentFileId` (with its people) or on its own.
+// `shareWith` is the person an agent account made it for; they get full use of it.
+function createPageCallback(req, res, body, q) {
+  if (!checkSigned(req, body)) return send(res, 401, { error: "bad signature" });
+  if (!USERS[q.userId] || (q.shareWith && !USERS[q.shareWith])) return send(res, 400, { error: "no such person" });
+  const parent = q.parentFileId ? meta.files[q.parentFileId] : null;
+  if (q.parentFileId && parent?.acl[q.userId] !== "edit") return send(res, 403, { error: "read only" });
+  const key = req.headers["idempotency-key"] && `${q.userId}:${req.headers["idempotency-key"]}`;
+  meta.created ??= {};
+  const id = (key && meta.created[key]) || "doc_" + crypto.randomBytes(4).toString("hex");
+  if (!meta.files[id]) {
+    const acl = { ...parent?.acl, [q.userId]: "edit", ...(q.shareWith ? { [q.shareWith]: "edit" } : {}) };
+    meta.files[id] = { id, name: String(q.name || "Untitled").slice(0, 200), version: 0, updatedAt: null, acl, owner: q.userId };
+    if (key) meta.created[key] = id;
+    saveMeta();
+    console.log(`page ${id} created over MCP`);
+  }
+  return send(res, 201, { fileId: id, url: `${SELF}/files/${id}` });
 }
 
 function checkUserCallback(req) {

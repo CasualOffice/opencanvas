@@ -395,7 +395,7 @@ accepts `mode: "direct" | "suggest"` (§6.3); the host can force `suggest`.
 
 | Tool | Scope | Annotations | Input (sketch) | Output (sketch) |
 |---|---|---|---|---|
-| `canvas_read` | `canvas:read` | readOnly | `{fileId, format: "markdown"\|"json"\|"outline", blockIds?, maxChars?}` | `{title, version, rev, markdown? , blocks?, truncated}`; every block carries `blockId` and a `rev` hash for `ifMatch` |
+| `canvas_read` | `canvas:read` | readOnly | `{fileId, format: "markdown"\|"annotated"\|"json"\|"outline", blockIds?, maxChars?}` | `{title, version, rev, markdown? , blocks?, truncated}`; every block carries `blockId` and a `rev` hash for `ifMatch` |
 | `canvas_find` | `canvas:read` | readOnly | `{fileId, query, types?: ["heading","taskItem",…], limit?}` | `{matches:[{blockId, type, path, excerpt}]}` |
 | `canvas_search` | `canvas:read` | readOnly, openWorld | `{query, limit?}` | `{results:[{fileId, name, url, excerpt}]}`; only if the host implements `GET /search` (we have no index) |
 | `canvas_patch` | `canvas:write` | destructive when it deletes | `{fileId, ops:[{op:"append"\|"insertAfter"\|"replace"\|"delete"\|"editText", blockId?, ifMatch?, markdown?\|blocks?\|textEdits?}], mode?}` | `{applied, blockIds, stale:[{blockId, rev, markdown}], suggestionId?}` |
@@ -405,10 +405,22 @@ accepts `mode: "direct" | "suggest"` (§6.3); the host can force `suggest`.
 | `db_create` | `canvas:write` | | `{fileId, afterBlockId?, name, fields:[{name,type,options?}], rows?}` | `{dbId, blockId, fieldIds}` |
 | `db_add_field` | `canvas:write` | | `{fileId, dbId, name, type, options?, description?}` | `{fieldId}` |
 | `board_read` | `canvas:read` | readOnly | `{fileId, boardId}` | `{shapes:[{id, kind, text, x, y, w, h, tone, from?, to?}]}` |
-| `board_add_shapes` | `canvas:write` | | `{fileId, boardId? \| afterBlockId?, shapes:[{ref?, kind:"sticky"\|"rect"\|"ellipse"\|"diamond"\|"text"\|"arrow", text?, tone?, x?, y?, from?, to?}], layout?: "grid"\|"flow"\|"cluster"}` | `{boardId, shapeIds:{ref: id}}` (server lays out shapes without coordinates) |
+| `board_add_shapes` | `canvas:write` | | `{fileId, boardId? \| afterBlockId?, shapes:[{ref?, kind:"sticky"\|"rect"\|"ellipse"\|"diamond"\|"text"\|"arrow"\|"pen"\|"swatch"\|"image" or a library shape ("uml:class"), text?, tone?, x?, y?, w?, h?, from?, to?, set?}] \| source: {format:"drawio"\|"excalidraw", text}, layout?: "grid"\|"flow"\|"cluster"}` | `{boardId, shapeIds:{ref: id}}` (server lays out shapes without coordinates) |
+| `board_update` | `canvas:write` | destructive when it deletes | `{fileId, boardId, ops:[{op:"update", id, set} \| {op:"move", ids, dx, dy} \| {op:"delete", ids} \| {op:"order", ids, to} \| {op:"set", name}], confirm?}` | `{boardId, applied, shapes}` |
+| `db_update` | `canvas:write` | destructive when it deletes | `{fileId, dbId, ops:[{op:"set"\|"addField"\|"updateField"\|"deleteField"\|"moveField"\|"deleteRows"\|"moveRow"\|"setNote"\|"setView", …}], confirm?}` | `{dbId, applied, fieldIds, fields}` |
+| `sheet_read` | `canvas:read` | readOnly | `{fileId, sheetId?, sheet?, range?}` | `{sheets, sheet, range, values, formulas, next?}`; at most 5,000 cells |
+| `sheet_write` | `canvas:write` | destructive when it deletes | `{fileId, sheetId? \| afterBlockId?, name?, ops:[{op:"set", at, values} \| {op:"format", range, style} \| …], confirm?}` | `{sheetId, blockId?, sheets, applied, errors}`; at most 10,000 cells |
+| `canvas_set` | `canvas:write` | | `{fileId, title?, icon?, tone?, aliases?}` | `{title, icon, tone}` |
+| `asset_add` | `canvas:write` | | `{fileId, name, mime, data}` (base64, at most 10 MB) | `{url}`; the host keeps the file |
+| `canvas_guide` | any | readOnly | `{topic?}` | `{guide}`: how to write each kind of block; its examples are run by a test |
+| `comment_resolve` | `canvas:comment` | | `{fileId, threadId, resolved?}` | `{threadId, resolved}` |
 | `comment_add` | `canvas:comment` | | `{fileId, blockId \| quote, text, threadId?}` | `{threadId}` |
 | `comment_list` | `canvas:read` | readOnly | `{fileId, resolved?}` | `{threads:[{threadId, blockId, quote, resolved, messages:[{by, text, at}]}]}` |
 | `members_list` | `canvas:read` | readOnly | `{fileId, q?, limit?}` | `{members:[{id, name, detail}]}` (docs/21 rules: never e-mail) |
+| `canvas_create` | `canvas:create` | | `{title, outline?: [{heading, intent}], markdown?, parentFileId?}` | `{fileId, url, runId, sections: [{sectionId, heading}]}` |
+| `canvas_write` | `canvas:write` | | `{fileId, sectionId?, at?: "end", markdown, replace?, mode?}` | `{blockIds, mode, suggestionId?, runId, remaining}` |
+| `run_finish` | `canvas:write` | | `{fileId, summary?}` | what the run changed |
+| `canvas_share`, `agent_inbox`, `people_find` | agent accounts only (docs/45 §5A) | | | |
 | `suggestions_list` | `canvas:read` | readOnly | `{fileId}` | `{suggestions:[{suggestionId, by, runId, ops, status}]}` |
 
 Not exposed over MCP: accepting or rejecting suggestions (a human decision in the editor),
@@ -422,7 +434,7 @@ per user. Subscriptions (`subscriptions/listen`) come in phase 3.
 **Prompts.** `summarise_canvas`, `notes_to_tasks`, `draft_from_outline`: thin templates that
 name the tools above; useful in clients that surface MCP prompts as slash commands.
 
-**Confirmation.** Deleting more than 5 blocks, more than 50 rows, or a whole database or board
+**Confirmation.** Deleting more than 5 blocks, 50 rows or 20 shapes, a database field or a sheet
 returns `resultType:"input_required"` with a form elicitation ("Delete 12 blocks?"). A client
 without elicitation gets `CONFIRMATION_REQUIRED` and the call is not applied. The confirmation
 is shown by the client, so the host can also force `mode:"suggest"` for MCP writes.
@@ -432,6 +444,8 @@ is shown by the client, so the host can also force `mode:"suggest"` for MCP writ
 Tool errors are `isError:true` results with a code the model can act on: `STALE_BLOCK` (with the
 fresh block), `BLOCK_NOT_FOUND`, `ROLE_FORBIDDEN`, `SCOPE_REQUIRED`, `DOC_TOO_LARGE`,
 `CONFLICT` (room in a save conflict), `RATE_LIMITED` (with `retryAfterMs`), `BUDGET_EXHAUSTED`.
+Agent pages add `RUN_STOPPED` (a person pressed Stop: finish and tell them), `SECTION_NOT_FOUND` and,
+for agent accounts, `ASKER_REQUIRED`.
 Protocol-level auth failures are HTTP 401 or 403 as §7 describes.
 
 **MCP on the API (HAPI-08, 2026-11-25).** Each canvas tool is an adapter over the headless API
@@ -440,7 +454,9 @@ operation it stands for (`routes::v1::ops::MCP_TOOLS`: `canvas_read` → `readFi
 `board_read` → `readBoard`, `comment_list` → `listComments`, `members_list` → `listMembers`,
 `canvas_patch` → `batchBlocks`, `db_upsert_rows` → `upsertRows`, `db_create` →
 `createDatabase`, `db_add_field` → `addField`, `board_add_shapes` → `addShapes`, or
-`createBoard` without a `boardId`, `comment_add` → `addComment`), run by the same function as the
+`createBoard` without a `boardId`, `comment_add` → `addComment`, `comment_resolve` →
+`resolveComment`, `canvas_set` → `setPage`, `db_update` → `updateDatabase`, `board_update` →
+`updateBoard`, `sheet_read` → `readSheets`, `sheet_write` → `writeSheet`), run by the same function as the
 API (`ops::invoke`): one permission check, the same subject bucket and, for writes, the same
 per-file write bucket (`429` with `Retry-After` like the subject limit), and the API's
 idempotency store when the call carries `params._meta.idempotencyKey` (a replay answers the
@@ -498,7 +514,11 @@ the tool writes it, so people can follow the agent with follow mode.
 Default: **in-editor assistant writes `direct` for new content it creates (new blocks, new
 databases, new boards) and `suggest` for changes to existing content**; MCP writes default to
 `suggest` unless the token carries `canvas:write:direct`. Each host can override both (open
-question 2). The `suggestions` root is part of the file, so pending suggestions survive a save
+question 2). Each stored op carries what accepting it needs (AP-01): `was`, the target's text when it was
+suggested, and new content as `blocks` (plus `ext` data for SDK blocks). Accepting applies every op
+or none: changed text marks the suggestion `stale`, and an op this editor cannot apply leaves it
+`pending`; the person is told either way. The server dry-runs block ops, so content that could never
+be accepted is refused to the agent. The `suggestions` root is part of the file, so pending suggestions survive a save
 and reload like comments do. The role filter (COL-03) gains: `comment` may write `comments` and
 `suggestions` only.
 
@@ -610,6 +630,9 @@ Per-host settings in `hosts.toml` (§8.2 has the provider side):
 
 ```toml
 [host.ai]
+name            = "Nova"              # what AI is called on the pages: the assistant, and people's
+                                      # own AI apps. Default "Assistant" and the app's own name.
+                                      # Agent accounts keep their own names
 enabled         = true
 provider        = "claude"            # a profile from [ai.providers] in the server config
 model_agent     = "claude-opus-5-5"   # optional per-host overrides of the profile's models

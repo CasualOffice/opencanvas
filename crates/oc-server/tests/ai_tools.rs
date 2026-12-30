@@ -17,6 +17,7 @@ fn ctx(role: Role, mode: WriteMode) -> ToolCtx {
         user: grant("u_ai", role),
         origin: "ai:run1".into(),
         mode_default: mode,
+        agent: None,
     }
 }
 
@@ -349,6 +350,16 @@ async fn suggest_mode_writes_only_to_suggestions() {
     assert_eq!(sugg[&sid]["by"], "u_ai");
     assert_eq!(sugg[&sid]["ops"][0]["markdown"], "Rewritten");
     assert!(sugg[&sid]["ops"][0]["rev"].is_string());
+    // AP-01: the editor applies blocks, not Markdown, and checks the text it was based on.
+    let op = &sugg[&sid]["ops"][0];
+    assert_eq!(op["was"], "Keep me");
+    assert_eq!(op["blocks"][0]["type"], "paragraph");
+    assert_eq!(op["blocks"][0]["content"][0]["text"], "Rewritten");
+    assert!(op["blocks"][0]["attrs"]["blockId"].is_string());
+    // Content that could never be accepted is refused now, not when a person clicks Accept.
+    let bad = json!({"ops": [{"op": "replace", "blockId": id, "blocks": [{"type": "text"}]}]});
+    let e = t.call(&c, "canvas_patch", bad).await.unwrap_err();
+    assert!(matches!(e, ToolError::BadInput(_)), "{e}");
     // New content is still direct under a suggest default.
     let n = call(
         &t,

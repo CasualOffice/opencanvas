@@ -311,11 +311,18 @@ pub fn host_toml(
                 .filter(|o| !o.is_empty()),
         );
     }
+    // What AI is called on the pages (docs/42); one line, the engine cuts it to length.
+    let ai_name: String = std::env::var("WS_AI_NAME")
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
     let q = |v: &str| format!("\"{}\"", v.replace('\\', "\\\\").replace('"', "\\\""));
     format!(
         "[[host]]\nid = {}\nname = \"OpenCanvas Workspace\"\nmode = \"jwt\"\njwt_alg = \"HS256\"\njwt_secret = {}\napi_key = {}\n\
          callback_base = {}\nallowed_origins = [{}]\nasset_origins = [{}]\n\n[host.flags]\non_conflict = \"copy\"\nteam_templates = true\nhistory = true\napi_v1 = true\n\n\
-         [host.search]\ncallback = true\n\n[host.editor]\nchrome = \"host\"\n",
+         [host.search]\ncallback = true\n\n[host.editor]\nchrome = \"host\"\n\n\
+         [host.ai]\nenabled = false\nmcp = true\nmcp_audience = {}\nname = {}\n",
         q(&cfg.host_id),
         q(&s.host_secret),
         q(&s.host_api_key),
@@ -327,6 +334,13 @@ pub fn host_toml(
         } else {
             q(public)
         },
+        // MCP (docs/45): the address clients use; on a machine without one, this machine.
+        if public.is_empty() {
+            q(&format!("http://localhost:{port}"))
+        } else {
+            q(public)
+        },
+        q(&ai_name),
     )
 }
 

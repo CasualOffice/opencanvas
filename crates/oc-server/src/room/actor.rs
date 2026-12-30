@@ -31,6 +31,8 @@ use crate::store::{NotifyRow, OutboxRow, WalRow};
 use crate::util::{now_ms, rfc3339};
 use reqwest::StatusCode;
 
+#[path = "run_actor.rs"]
+mod run_actor;
 #[path = "split.rs"]
 mod split;
 
@@ -198,6 +200,8 @@ struct Room {
     ai_undo: HashMap<String, yrs::UndoManager>,
     /// Agent presence: awareness client id and clock per run.
     ai_presence: HashMap<String, (ClientID, u32)>,
+    /// MCP clients at work here, and the blocks they own (docs/45 §4.3).
+    runs: super::runs::Runs,
     /// `storage = "ephemeral"` (ADR-043): never loaded from or saved to the host; destroyed
     /// when the room closes.
     ephemeral: bool,
@@ -908,6 +912,7 @@ impl Room {
             dump_in_flight: false,
             ai_undo: HashMap::new(),
             ai_presence: HashMap::new(),
+            runs: Default::default(),
             ephemeral,
             split: None,
             presplit,
@@ -932,6 +937,7 @@ impl Room {
                     | Cmd::Icons { .. }
                     | Cmd::TemplateUndo { .. }
                     | Cmd::Tool { .. }
+                    | Cmd::RunEnd { .. }
                     | Cmd::AutomationUndo { .. }
                     | Cmd::AiTrack { .. }
                     | Cmd::AiUndo { .. }
@@ -1025,9 +1031,22 @@ impl Room {
                 run,
                 origin,
                 author,
+                call,
                 reply,
             } => {
-                let _ = reply.send(self.tool(run, &origin, &author).await);
+                let r = match call {
+                    Some(call) => self.run_tool(run, &origin, &author, call).await,
+                    None => self.tool(run, &origin, &author).await,
+                };
+                let _ = reply.send(r);
+            }
+            Cmd::RunEnd {
+                run_id,
+                user,
+                op,
+                reply,
+            } => {
+                let _ = reply.send(self.run_end(&run_id, &user, op).await);
             }
             Cmd::Commit { reply } => self.commit(reply),
             Cmd::AutomationNotice { user, msg } => {
@@ -1542,6 +1561,20 @@ impl Room {
             self.on_ai_control(conn, &msg);
             return;
         }
+        // docs/45 §4.6: Stop, Keep and Undo all on an agent's run. Editors only.
+        if let Some(op) = super::runs::RunOp::parse(msg["t"].as_str().unwrap_or_default()) {
+            let Some(p) = self.peers.get(&conn).filter(|p| p.grant.can_write()) else {
+                return;
+            };
+            let (reply, _) = tokio::sync::oneshot::channel();
+            let _ = self.self_tx.send(Cmd::RunEnd {
+                run_id: msg["runId"].as_str().unwrap_or_default().to_string(),
+                user: p.grant.user.id.clone(),
+                op,
+                reply,
+            });
+            return;
+        }
         if msg["t"] == "offline_merge" {
             self.offline_merge(conn, &msg);
             return;
@@ -1738,32 +1771,39 @@ impl Room {
     /// Server-side agent presence: an awareness entry with the agent identity and a cursor
     /// at the last touched block (docs/24 §6.1).
     fn ai_presence(&mut self, run_id: &str, block_id: Option<&str>, active: bool) {
-        let (client, clock) = match self.ai_presence.get(run_id) {
+        let name = crate::ai::HostAi(&self.host).name();
+        let state = active.then(|| {
+            json!({
+                "agent": true,
+                "user": {"id": format!("ai:{run_id}"), "name": name.as_deref().unwrap_or("Assistant"), "color": "#7a45f0", "agent": true},
+                "cursor": block_id.map(|b| json!({"blockId": b})),
+            })
+        });
+        self.server_presence(run_id, state);
+    }
+
+    /// An awareness entry the server owns, by `key`; `None` takes it away.
+    fn server_presence(&mut self, key: &str, state: Option<Value>) {
+        let (client, clock) = match self.ai_presence.get(key) {
             Some((c, k)) => (*c, k + 1),
+            None if state.is_none() => return,
             None => {
-                let h = <sha2::Sha256 as sha2::Digest>::digest(
-                    format!("{}:{run_id}", self.id).as_bytes(),
-                );
+                let h =
+                    <sha2::Sha256 as sha2::Digest>::digest(format!("{}:{key}", self.id).as_bytes());
                 let c = ClientID::new(u64::from(
                     u32::from_le_bytes([h[0], h[1], h[2], h[3]]) | (1 << 31),
                 ));
                 (c, 1)
             }
         };
-        let json: Arc<str> = if active {
-            json!({
-                "user": {"id": format!("ai:{run_id}"), "name": "Assistant", "color": "#7a45f0", "agent": true},
-                "cursor": block_id.map(|b| json!({"blockId": b})),
-            })
-            .to_string()
-            .into()
-        } else {
-            Arc::from("null")
+        let json: Arc<str> = match &state {
+            Some(v) => v.to_string().into(),
+            None => Arc::from("null"),
         };
-        if active {
-            self.ai_presence.insert(run_id.to_string(), (client, clock));
+        if state.is_some() {
+            self.ai_presence.insert(key.to_string(), (client, clock));
         } else {
-            self.ai_presence.remove(run_id);
+            self.ai_presence.remove(key);
         }
         let update = AwarenessUpdate {
             clients: [(client, AwarenessUpdateEntry { clock, json })].into(),
@@ -2685,7 +2725,8 @@ impl Room {
                 self.compact().await;
             }
         }
-        if !self.peers.is_empty() || self.save.in_flight {
+        self.tick_runs();
+        if !self.peers.is_empty() || self.save.in_flight || self.runs.active() {
             return false;
         }
         match &self.conflict {

@@ -200,6 +200,11 @@ export function demoApi() {
     ].sort((a, b) => b.deletedAt - a.deletedAt),
   });
 
+  let aiApps = [
+    { id: "t_laptop", name: "Laptop assistant", readOnly: false, createdAt: now - 12 * D, expiresAt: now + 78 * D, lastUsedAt: now - 5 * 60_000 },
+    { id: "t_notes", name: "Meeting notes", readOnly: true, createdAt: now - 85 * D, expiresAt: now + 5 * D, lastUsedAt: now - D },
+    { id: "t_old", name: "Old desktop", readOnly: false, createdAt: now - 102 * D, expiresAt: now - 12 * D, lastUsedAt: now - 40 * D },
+  ];
   type Route = [string, RegExp, (m: string[], body: any, q: URLSearchParams) => unknown];
   const routes: Route[] = [
     ["GET", /^\/setup$/, () => ({ needsSetup: false, codeRequired: false, publicUrl: null })],
@@ -211,6 +216,9 @@ export function demoApi() {
     ["POST", /^\/auth\/logout$/, () => ({})],
     ["DELETE", /^\/auth\/sessions\/others$/, () => ({ signedOut: 0 })],
     ["GET", /^\/passkeys$/, () => ({ passkeys: [] })],
+    ["GET", /^\/me\/ai-tokens$/, () => ({ enabled: true, tokens: aiApps.map((a) => ({ ...a, expired: a.expiresAt <= Date.now() })) })],
+    ["POST", /^\/me\/ai-tokens$/, () => fail(400, "Demo: connecting an app needs a server")],
+    ["DELETE", /^\/me\/ai-tokens\/([\w-]+)$/, ([, id]) => void (aiApps = aiApps.filter((a) => a.id !== id))],
     ["POST", /^\/passkeys\//, () => fail(400, "Demo: passkeys need a server")],
     ["GET", /^\/home$/, () => ({ workspaces: spaces(), recent: recent().slice(0, 12), favourites: live().filter((f) => f.star).length })],
     ["GET", /^\/canvases$/, (_, __, q) => {

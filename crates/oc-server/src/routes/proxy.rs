@@ -55,13 +55,25 @@ pub async fn upload_asset(
             "send multipart/form-data with a `file` field",
         ));
     }
-    if room_assets(&host, &grant) {
-        return upload_wopi(&state, &grant, ctype, &body).await;
+    store_asset(&state, &host, &grant, ctype, body).await
+}
+
+/// Keeps an uploaded file where this canvas keeps its files: with the host, or with the room when
+/// the host has no asset store. The caller checked the role.
+pub(super) async fn store_asset(
+    state: &SharedState,
+    host: &HostConfig,
+    grant: &Grant,
+    ctype: &str,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    if room_assets(host, grant) {
+        return upload_wopi(state, grant, ctype, &body).await;
     }
     let (status, ct, bytes) = state
         .host
         .post_asset(
-            &host,
+            host,
             &grant.callback_token,
             &grant.file.id,
             ctype,

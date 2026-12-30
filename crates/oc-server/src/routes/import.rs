@@ -109,6 +109,7 @@ async fn import_diagram(
         user: grant.clone(),
         origin: format!("import:{}", grant.user.id),
         mode_default: WriteMode::Direct,
+        agent: None,
     };
     let v = LiveTools::new(state.clone())
         .import_board(&ctx, input)
@@ -253,6 +254,7 @@ pub(super) async fn run(
             user: grant.clone(),
             origin: format!("import:{}", grant.user.id),
             mode_default: WriteMode::Direct,
+            agent: None,
         };
         let v = LiveTools::new(state.clone())
             .import_sheet(&ctx, input)
@@ -317,6 +319,7 @@ pub(super) async fn run(
                 user: grant.clone(),
                 origin: format!("import:{}", grant.user.id),
                 mode_default: WriteMode::Direct,
+                agent: None,
             };
             let v = LiveTools::new(state.clone())
                 .import_csv(&ctx, input)

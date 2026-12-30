@@ -1303,7 +1303,7 @@ fn label_box(s: &Shape) -> Option<Label> {
 
 /// `src` values an exported `<image href>` may carry: web URLs, host-relative paths and
 /// inline raster images. Anything else (e.g. `javascript:`) is left out.
-fn safe_href(src: &str) -> bool {
+pub fn safe_href(src: &str) -> bool {
     let l = src.trim_start().to_ascii_lowercase();
     l.starts_with("http://")
         || l.starts_with("https://")

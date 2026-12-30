@@ -35,6 +35,12 @@ pub const OPERATIONS: &[(&str, &str)] = &[
     ("listComments", "comment_list"),
     ("addComment", "comment_add"),
     ("listMembers", "members_list"),
+    ("resolveComment", "comment_resolve"),
+    ("setPage", "canvas_set"),
+    ("updateDatabase", "db_update"),
+    ("updateBoard", "board_update"),
+    ("readSheets", "sheet_read"),
+    ("writeSheet", "sheet_write"),
 ];
 
 /// Every MCP canvas tool and the API operations it is an adapter for (the first is the
@@ -55,6 +61,12 @@ pub const MCP_TOOLS: &[(&str, &[&str])] = &[
     ("db_add_field", &["addField"]),
     ("board_add_shapes", &["addShapes", "createBoard"]),
     ("comment_add", &["addComment"]),
+    ("comment_resolve", &["resolveComment"]),
+    ("canvas_set", &["setPage"]),
+    ("db_update", &["updateDatabase"]),
+    ("board_update", &["updateBoard"]),
+    ("sheet_read", &["readSheets"]),
+    ("sheet_write", &["writeSheet"]),
 ];
 
 /// The API operation one MCP tool call stands for.

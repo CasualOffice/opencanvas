@@ -212,3 +212,76 @@ html,body{overscroll-behavior-x:none}
 .sb-top{position:relative}
 .sb-collapse{position:absolute;top:.625rem;right:.5rem}
 .sb-open{position:fixed;top:.5rem;left:.5rem;z-index:30}
+
+/* The person's own pages (AP-12, docs/prototypes/ai-tokens): Profile, Sign-in and security, AI apps. */
+.sec-h .btn{font-weight:400}
+.acct>*{max-width:46rem}
+.acct-h{display:flex;align-items:flex-start;gap:1rem;margin:0 0 1.25rem}
+.acct-h>div{flex:1;min-width:0}
+.acct-h p{margin:0;max-width:32rem}
+.acct-v{font-size:.8125rem;color:var(--fg-2);min-width:0;overflow-wrap:anywhere}
+.acct-ft{display:flex;gap:.5rem;align-items:flex-start;margin:0}
+.acct-ft svg{flex:none;margin-top:.1rem}
+.at{width:2.25rem;height:2.25rem;border-radius:.625rem;display:grid;place-items:center;flex:none;background:var(--sunk);color:var(--fg-2)}
+.pw-f{display:grid;grid-template-columns:1fr 1fr auto;gap:.625rem;padding:.875rem 1rem;align-items:end}
+.ap{display:grid;grid-template-columns:minmax(0,1fr) 8rem 7.5rem 8.5rem 1.875rem;gap:.75rem;align-items:center;padding:.75rem 1rem;border-top:1px solid var(--line);font-size:.8125rem;color:var(--fg-2)}
+.ap-h{border-top:0;padding-block:.5rem;color:var(--fg-3);font-size:.6875rem;font-weight:500}
+.ap-n{display:flex;gap:.75rem;align-items:center;min-width:0}
+.ap-n>span:last-child{min-width:0}
+.ap-n b{display:block;font-weight:500;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ap-n small{color:var(--fg-3);font-size:.75rem}
+.ap-k{display:none}
+.sk{height:.625rem;border-radius:.25rem;background:var(--sunk);display:block}
+.once{display:flex;gap:.625rem;align-items:flex-start;background:var(--amber-bg);color:var(--amber-fg);border-radius:.75rem;padding:.625rem .75rem;font-size:.8125rem;line-height:1.5;margin:0 0 .875rem}
+.once svg{flex:none;margin-top:.15rem}
+.acc-f{border:0;padding:0;min-width:0}
+.acc-f legend{padding:0}
+.acc{display:grid;grid-template-columns:1fr 1fr;gap:.625rem}
+.acc .tp{position:relative;gap:.25rem}
+.acc .tp svg{color:var(--fg-2);margin-bottom:.25rem}
+.acc .tp small{color:var(--fg-2);font-size:.75rem}
+.acc .tp.on{box-shadow:inset 0 0 0 1.5px var(--accent);background:var(--accent-soft)}
+.acc .tp.on svg{color:var(--accent)}
+.acc .tp:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.acc-e{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.cb{border-radius:.75rem;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line);background:var(--sunk)}
+.cb-h{display:flex;align-items:center;gap:.5rem;padding:.375rem .375rem .375rem .5rem;border-bottom:1px solid var(--line)}
+.cb pre{margin:0;padding:.875rem 1rem;font:.75rem/1.7 var(--mono);overflow-x:auto}
+.cb pre em{font-style:normal;color:var(--accent)}
+.cb-r{display:flex;align-items:center;gap:.5rem;padding:.5rem .375rem .5rem 1rem;font-size:.8125rem}
+.cb-r+.cb-r{border-top:1px solid var(--line)}
+.cb-r>span{width:4rem;color:var(--fg-2);font-size:.75rem;flex:none}
+.cb-r code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:.75rem var(--mono)}
+.wait{display:flex;align-items:center;gap:.5rem;font-size:.8125rem;color:var(--fg-2);margin-right:auto}
+.wait i{width:.5rem;height:.5rem;border-radius:50%;background:var(--fg-4);animation:wait 1.4s ease-in-out infinite}
+.wait.ok{color:var(--green-fg);font-weight:500}
+@keyframes wait{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.wait i{animation:none}}
+@media (max-width:62em){
+  .ap{grid-template-columns:minmax(0,1fr) 7rem 8rem 1.875rem}
+  .ap-u{display:none}
+}
+@media (max-width:48em){
+  /* A setting's text keeps its width; its field goes on its own line. */
+  .sec-r:has(.inp) .m{flex-basis:100%}
+  .sec-r:has(.inp) .inp{flex:1;width:auto}
+  .sec-r:has(.at){flex-wrap:nowrap}
+  .stg-n .nv{min-height:2.75rem}
+  .acct-h{flex-wrap:wrap}
+  .acct-h>div{flex-basis:100%}
+  .acct-h .btn{height:2.75rem;width:100%;justify-content:center}
+  .pw-f{grid-template-columns:1fr}
+  .pw-f .btn{height:2.75rem;justify-content:center}
+  .ap.ap-h{display:none}
+  .dlg-f .btn,.dlg .acc-e .seg button,.cb .btn,.cb .seg button{min-height:2.75rem}
+  .ap{display:flex;flex-wrap:wrap;gap:.5rem}
+  .ap-h+.ap{border-top:0}
+  .ap-n{flex:1 1 calc(100% - 3.5rem)}
+  .ap-m{order:1}
+  .ap-m .btn{width:2.75rem;height:2.75rem}
+  .ap-a,.ap-e{order:2}
+  .ap-a{margin-left:3rem}
+  .ap-k{display:inline}
+  .cb .seg button{font-size:.6875rem;padding:0 .4rem;white-space:nowrap}
+}
+@media (max-width:26em){.acc{grid-template-columns:1fr}}

@@ -37,6 +37,15 @@ fn engine_config(cfg: &WsConfig) -> anyhow::Result<oc_server::config::Config> {
     if e.public_url.is_none() {
         e.public_url = cfg.public_url.clone();
     }
+    // MCP needs the server's AI switch. Without a provider this starts no model: it only lets
+    // people's own AI apps and agent accounts in (docs/45). `OC_AI=off` still turns it all off.
+    let mut ai = oc_server::ai::config::AiConfig::from_env()?;
+    let set = |n: &str| std::env::var(n).is_ok_and(|v| !v.trim().is_empty());
+    if !ai.enabled && !set("OC_AI_CONFIG") && !set("OC_AI") {
+        ai.enabled = true;
+        ai.off_reason = None;
+    }
+    e.ai = Some(ai);
     Ok(e)
 }
 
@@ -118,10 +127,12 @@ async fn admin(cfg: WsConfig, secrets: Secrets, args: &[String]) -> anyhow::Resu
             let ws = oc_workspace::WsState::new(cfg, secrets).await?;
             let email = oc_workspace::auth::normalize_email(email)
                 .ok_or_else(|| anyhow::anyhow!("not an e-mail address"))?;
-            let uid: Option<String> = sqlx::query_scalar("SELECT id FROM users WHERE email = ?")
-                .bind(&email)
-                .fetch_optional(&ws.db.pool)
-                .await?;
+            let uid: Option<String> = sqlx::query_scalar(
+                "SELECT id FROM users WHERE email = ? AND id NOT IN (SELECT user_id FROM agents)",
+            )
+            .bind(&email)
+            .fetch_optional(&ws.db.pool)
+            .await?;
             let uid = uid.ok_or_else(|| anyhow::anyhow!("no account with that e-mail"))?;
             let url = oc_workspace::api::make_reset_link(&ws, &uid, None).await?;
             println!("Reset link for {email} (valid 24 hours, single use):\n{url}");
@@ -154,8 +165,18 @@ async fn admin(cfg: WsConfig, secrets: Secrets, args: &[String]) -> anyhow::Resu
             );
             Ok(())
         }
+        (Some("agent"), Some(_)) => {
+            let ws = oc_workspace::WsState::new(cfg, secrets).await?;
+            println!("{}", oc_workspace::agents::cli(&ws, &args[1..]).await?);
+            Ok(())
+        }
+        (Some("ai-token"), Some(_)) => {
+            let ws = oc_workspace::WsState::new(cfg, secrets).await?;
+            println!("{}", oc_workspace::ai_tokens::cli(&ws, &args[1..]).await?);
+            Ok(())
+        }
         _ => anyhow::bail!(
-            "usage: opencanvas-workspace admin reset-password <email>\n       opencanvas-workspace admin restore <file> [--force]"
+            "usage: opencanvas-workspace admin reset-password <email>\n       opencanvas-workspace admin restore <file> [--force]\n       opencanvas-workspace admin agent list | create | key | revoke-key | pause | resume | remove\n       opencanvas-workspace admin ai-token create | list | revoke"
         ),
     }
 }

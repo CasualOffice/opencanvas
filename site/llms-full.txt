@@ -1,6 +1,6 @@
 # OpenCanvas documentation (full text)
 
-Source: https://github.com/CasualOffice/opencanvas. Generated from the repository's README.md and docs/*.md. OpenCanvas 0.4.5, released 2026-12-28; last updated 2026-12-28.
+Source: https://github.com/CasualOffice/opencanvas. Generated from the repository's README.md and docs/*.md. OpenCanvas 0.4.5, released 2026-12-28; last updated 2026-12-30.
 
 
 # Documentation
@@ -437,6 +437,72 @@ public links off disables every existing one.
 The operator can fix this policy with `WS_PUBLIC_LINKS=off` (or `on`) and
 `WS_PUBLIC_LINK_MAX_ROLE=view`; the setting then shows as "Set by the operator" in the app.
 
+## 6a. Agents that work as users
+
+An agent account is for a bot or service of yours that writes pages for people: someone asks it for
+a report, it makes the page and shares it, and they open it like any other file. It appears as an
+ordinary person in sharing, mentions, comments and versions. It sees nothing until something is
+shared with it, cannot sign in to the web app and can never be an admin.
+
+```sh
+opencanvas-workspace admin agent create --name "Report Agent" --responsible asha@acme.example
+opencanvas-workspace admin agent list
+opencanvas-workspace admin agent key <agent id>                # a second key, to rotate
+opencanvas-workspace admin agent revoke-key <agent id> <key id>
+opencanvas-workspace admin agent pause | resume | remove <agent id>
+```
+
+`create` prints the key **once** and the MCP address. Give both to the agent: any MCP client that can
+send `Authorization: Bearer <key>` works. A running server notices these changes within 5 seconds.
+Removing an agent moves its pages to the responsible person. Admins can do the same over the API:
+`/api/ws/admin/agents` (list, create), `/api/ws/admin/agents/{id}` (pause with `{"paused": true}`, remove) and
+`/api/ws/admin/agents/{id}/keys`.
+
+What the agent does: `agent_inbox` (who mentioned it or shared something with it), `canvas_create`
+with `asker` (that person gets full access and a notification), `canvas_write` for each section,
+`run_finish`, and `canvas_share` for more people.
+
+**What it may read.** While it works for someone, it reaches only what both of them may open. The
+names in its inbox are checked by the server. If people ask it elsewhere, for example in a chat, the
+agent says who asked and OpenCanvas cannot check that, so connect only agents you trust with
+everything shared with them.
+
+## 6b. Connect your own AI app
+
+Your AI app works on canvases as you, with no more access than you have. There is no sign-in screen:
+you make a token and put it in the app's configuration.
+
+Open **You › AI apps** and choose **Connect an app**: name it, choose read only or read and write and when it
+ends, then copy the configuration into the app. The dialog says **Connected** when the app first uses it. The
+same page shows when each app was last used and disconnects it. Operators can do it from the command line:
+
+```sh
+opencanvas-workspace admin ai-token create asha@acme.example --name "Laptop AI" [--read-only] [--days 90]
+opencanvas-workspace admin ai-token list asha@acme.example
+opencanvas-workspace admin ai-token revoke asha@acme.example <token id>
+```
+
+`create` prints the configuration, ready to paste into an app that reads `mcpServers`:
+
+```json
+{"mcpServers": {"opencanvas": {
+  "type": "http",
+  "url": "https://canvas.example.com/mcp/workspace",
+  "headers": {"Authorization": "Bearer ocp_…"}
+}}}
+```
+
+People can do the same for themselves over the API while signed in: `GET` and `POST /api/ws/me/ai-tokens`
+(`{"name", "readOnly"?, "days"?}`), `DELETE /api/ws/me/ai-tokens/{id}`.
+
+- The token is shown **once**. Treat it like a password: do not put it in a shared or committed file.
+- It lasts 90 days unless you say otherwise (1 to 365), and a person has at most 10.
+- A removed token stops within a minute. A new password, "Sign out everywhere else" and suspending the
+  person remove all their tokens.
+- `WS_AI_TOKENS=off` turns personal tokens off for everyone; agent accounts (§6a) keep working.
+- The app must be able to send its own header. Apps that only offer a sign-in window for custom
+  connectors cannot use a token.
+
 ## 7. Search, trash and history
 
 - **Search** (⌘K) finds files by title and by their text; filter by type and workspace. Results only ever include files you can open.
@@ -523,6 +589,8 @@ operator; a value set here shows in the app as "Set by the operator" and cannot 
 | `WS_SECURE_COOKIES` | on when the public URL is `https` | `0` for plain-HTTP trials on another machine. |
 | `WS_PUBLIC_LINKS` | in the app | `on` or `off`: whether public links may exist. |
 | `WS_PUBLIC_LINK_MAX_ROLE` | in the app | `view`, `comment` or `edit`: the highest role a public link may grant. |
+| `WS_AI_TOKENS` | `on` | `off`: nobody can connect their own AI app with a personal token |
+| `WS_AI_NAME` | the app's own name | What AI is called on canvases, for example `Nova`: people's own AI apps, and the assistant when it is on. Agent accounts keep the names you gave them. |
 | `WS_EXTRA_ORIGINS` | none | More allowed origins, comma separated (for example a second address of the same server). |
 | `WS_BREACHED_LIST` | bundled list | A file with one leaked password per line, refused at sign-up and password change, in addition to the bundled list. |
 | `WS_LOG` | `info` | Log level (`error`, `warn`, `info`, `debug`). |
@@ -1237,7 +1305,7 @@ Fact Value Source Name OpenCanvas, made by CasualOffice Source: NOTICE, “Copyr
 
 ## Where to check
 
-The code and every document: github.com/CasualOffice/opencanvas . What each release changed: CHANGELOG.md and the site's changelog , with how each change was verified. How the numbers were measured: Capacity and sizing . What is not built yet: the roadmap and the release notes . The same facts as plain text: llms.txt . Last changed 2026-12-28 .
+The code and every document: github.com/CasualOffice/opencanvas . What each release changed: CHANGELOG.md and the site's changelog , with how each change was verified. How the numbers were measured: Capacity and sizing . What is not built yet: the roadmap and the release notes . The same facts as plain text: llms.txt . Last changed 2026-12-30 .
 
 
 # Integration guide
@@ -2016,9 +2084,14 @@ OpenCanvas:
 | **Upload asset** `POST /files/{fileId}/assets` | multipart `file` | `201 {"assetId":"a_1","url":"https://…","mime":"image/png","size":1234}` |
 | **Get asset** `GET /files/{fileId}/assets/{assetId}` | — | bytes or `302` to a signed URL |
 | **Members** *(optional, docs/21)* `GET /files/{fileId}/members?q=&limit=` | signed like every callback, with the `callbackToken` of whoever asked; cached 60 s per file, dropped at once by a revoke (§7) or `POST /v1/files/{fileId}/members/invalidate` | `[{"id","name","detail","avatar","color"}]` (or `{"members":[…]}`, ≤ 500): everyone with access to this file whose name or detail matches `q` (empty = everyone). `404`/`405`/`410`/`501` = not implemented; any e-mail you send is ignored |
-| **Access** *(optional, MCP, docs/24 §7.3)* `POST /access` | JSON `{fileId, userId}`, signed like every callback (v2), no bearer token | `{"role":"view"|"comment"|"edit"|"none", "name"?, "path"?, "callbackToken"?}`. **Required for live blocks** (§2c): each person who opens one is checked here; `name` titles the live file, `path` says where it lives in your app (at most 200 characters, shown as plain text in the live block's header: "from Leadership weekly › Q1"; without it the header names your app; ignored with `none`) and `callbackToken` is the bearer for that file's load and save (else the embedding session's). Used for MCP calls (§7a) instead of the token's `role` claim; cached 30 s per (file, user), dropped by the role API and `members/invalidate` on the node that gets them. `404`/`405`/`501` = not implemented (the token's `role` claim is used, only for the files its `files` claim lists, §7a); other errors refuse the call (`INTERNAL`) |
+| **Access** *(optional, MCP, docs/24 §7.3)* `POST /access` | JSON `{fileId, userId}`, signed like every callback (v2), no bearer token | `{"role":"view"|"comment"|"edit"|"none", "name"?, "path"?, "callbackToken"?, "owner"?}`. `owner: true`: this person made the file (an agent account may work on its own pages without naming who asked). **Required for live blocks** (§2c): each person who opens one is checked here; `name` titles the live file, `path` says where it lives in your app (at most 200 characters, shown as plain text in the live block's header: "from Leadership weekly › Q1"; without it the header names your app; ignored with `none`) and `callbackToken` is the bearer for that file's load and save (else the embedding session's). Used for MCP calls (§7a) instead of the token's `role` claim; cached 30 s per (file, user), dropped by the role API and `members/invalidate` on the node that gets them. `404`/`405`/`501` = not implemented (the token's `role` claim is used, only for the files its `files` claim lists, §7a); other errors refuse the call (`INTERNAL`) |
 | **Access batch** *(optional, links, §2d-bis)* `POST /access/batch` | JSON `{userId, fileIds}` (at most 200), signed like every callback (v2), no bearer token; 8 s timeout | `{"items":[{"fileId","role":"view"|"comment"|"edit"|"none","name"?,"path"?,"space"?,"updatedAt"?,"updatedBy"?}]}`: one item per file as `POST /access` would answer it; `{"fileId","gone":true}` for a deleted file; a file left out is `none`. Cached 30 s per (file, user) together with `/access`. `404`/`405`/`501` = not implemented (OpenCanvas asks `/access` per file for 10 minutes, then tries again); other errors show no backlinks |
 | **Create file** *(live blocks, §2c)* `POST /files` | JSON `{name, parentFileId, kind: "ocanvas", type?}` (`type` per §2f when a block becomes its own file), signed, with the `callbackToken` of whoever makes the live block and an `Idempotency-Key` | `201 {"fileId":"doc_9001"}`: create it where you like with the ACL you like (by default the parent's) and give that person edit on it. OpenCanvas writes the content and saves it through `PUT /files/{fileId}`. `404`/`405`/`501` = not implemented ("Make live" is hidden) |
+| **Create page** *(MCP `canvas_create`, docs/45)* `POST /files` | JSON `{name, kind: "ocanvas", userId, parentFileId?, shareWith?}`, signed, **no bearer token** (that is how you tell it from the row above: the signed `userId` is the person or agent it is for), with an `Idempotency-Key` | `201 {"fileId":"doc_9001","url":"https://…"}`: a new empty file that `userId` may edit; `url` is the link the AI gives back. Next to `parentFileId` only when `userId` may edit that one. `shareWith` is who an agent account made it for: give them full use of it and tell them. `404`/`405`/`501` = not offered |
+| **Share** *(optional, agent accounts)* `POST /files/{fileId}/shares` | JSON `{userId, people: [userId], role: "view"\|"comment"\|"edit"\|"full"}`, signed, no bearer | `200 {"shared":[userId],"url"}`. Check that `userId` may share the file, never lower access anyone has, notify the people |
+| **Agent key** *(optional, agent accounts)* `POST /agents/token` | JSON `{key, audience}`, signed, no bearer | `200 {"token"}`: an MCP token (§7a) for the account the key belongs to (`oca_…` an agent account, `ocp_…` a person's own token), with `aud` = `audience`. Any `4xx` refuses the key. The answer is cached 60 s (a refusal 10 s) |
+| **Agent inbox** *(optional)* `POST /agents/inbox` | JSON `{userId, since?, limit}`, signed, no bearer | `200 {"items":[{"kind","fileId","blockId"?,"asker","askerName","text","at","title","url"}],"cursor","more"}`, oldest first: what people asked of this agent |
+| **People** *(optional)* `POST /agents/people` | JSON `{userId, q}`, signed, no bearer | `200 {"people":[{"id","name"}]}`, never e-mail addresses |
 | **Team templates** *(optional, `team_templates = true`, TPL-01)* `GET /templates` | signed like every callback, with the `callbackToken` of whoever opened the gallery; cached 60 s per host | `[{"id","name","description","category","icon","tone","updatedAt"}]` (or `{"templates":[…]}`, ≤ 512 KB, first 200 shown). `id` 1-128 of `[A-Za-z0-9_.-]`; entries without a valid id or a `name` are dropped; `icon` a Lucide name, `tone` one of gray blue green amber red pink purple. `404`/`405`/`410`/`501` = not implemented (no team section) |
 | **Team template file** *(optional)* `GET /templates/{id}` | signed; asked only when an editor applies it (never for view/comment) | `.ocanvas` or Markdown bytes, ≤ 5 MB, checked like an import. It replaces the canvas content as one server edit that the person who applied it can undo from its toast. `404`/`410` = gone |
 | **List versions** *(optional, `history = true`, docs/30 §3.1)* `GET /files/{fileId}/versions?cursor=&limit=` | signed like every callback, with the `callbackToken` of whoever opened history; `limit` ≤ 100 | `{"versions":[{"version":"18","at":"2026-11-24T10:14:03Z","authors":["u_123"],"name":"Before the board review","kind":"named","size":182344}],"next":"<opaque>"}`, newest first; `kind` `auto`\|`named`\|`restore`, `name` only for named and restore versions. List only what this user may see. `404`/`405`/`501` = not implemented |
@@ -2230,6 +2303,10 @@ MCP `2026-07-28`, and `2025-11-25` by version negotiation). Methods: `initialize
 headless API (§7b) share one auth check: the same scope ceiling, `files` rule, `/access` role and
 revocation; a `canvas:comment` token may comment.
 
+**What AI is called.** `[host.ai] name = "Nova"` is the name on the page: for the built-in
+assistant, and for people's own AI apps in place of `client_name` in their token. Agent accounts
+keep their own names. Without it: "Assistant", and the app's own name.
+
 **Tokens are yours.** OpenCanvas runs no OAuth server. You mint an access token (JWT) with the
 same keys as launch tokens (HS256 secret, PEM or JWKS):
 
@@ -2239,10 +2316,12 @@ same keys as launch tokens (HS256 secret, PEM or JWKS):
 | `aud` | `{mcp_audience or OC_PUBLIC_URL}/mcp/{hostId}` (a token for another host or a launch token is refused) |
 | `sub` | the user id (`svc:<name>` for a backend job) |
 | `exp` | at most 15 minutes ahead |
-| `scope` | space-separated `canvas:read`, `canvas:comment`, `canvas:write`, `canvas:write:direct` |
+| `scope` | space-separated `canvas:read`, `canvas:comment`, `canvas:write`, `canvas:write:direct`, `canvas:create` (new pages) |
 | `role` | the user's role on the files (`view`/`comment`/`edit`; absent = `view`) |
 | `files` | the file ids the token covers; **required** when you do not implement `POST /access` (see below) |
 | `name`, `client_id` | optional display name; client id recorded in the edit origin `mcp:<clientId>` |
+| `client_name` | optional: the app's name as people see it, unless `[host.ai] name` is set |
+| `agent` | `true` when `sub` is an agent account (a bot with a user id of its own, docs/45 §5A): it shows as an ordinary person, every tool takes `asker` (who it works for), and it reaches only what both it and the asker may open |
 
 **Role source.** If you implement the optional `POST /access` callback (§5), OpenCanvas asks it
 for the user's role on each file an MCP call touches (cached 30 s) and ignores the token's
@@ -2260,9 +2339,19 @@ the headless API (§7b; default 10 requests/s, burst 30, `[host.api] rate_per_se
 `[host.ai] mcp_rate_per_min` still sets the rate when `[host.api]` does not), then `429` with
 `Retry-After`.
 
+**Pages an AI writes** (docs/45): `canvas_create` makes a page (needs the `canvas:create` scope and
+"Create page" in §5), `canvas_write` fills it section by section while people watch, `run_finish`
+says it is done. An agent account also gets `canvas_share`, `agent_inbox` and `people_find`; each
+needs its callback in §5. An agent may send its own fixed key as the bearer; it is exchanged through
+"Agent key". A person's own token (`ocp_…`) in their AI app's configuration works the same way.
+
 **Tools** (each takes `fileId`): `canvas_read`, `canvas_find`, `db_describe`, `db_query`,
-`board_read`, `comment_list`, `members_list` (read); `comment_add` (comment);
-`canvas_patch`, `db_upsert_rows`, `db_create`, `db_add_field`, `board_add_shapes` (write). Each
+`board_read`, `sheet_read`, `comment_list`, `members_list` (read); `comment_add`,
+`comment_resolve` (comment); `canvas_patch`, `canvas_set`, `db_upsert_rows`, `db_create`,
+`db_add_field`, `db_update`, `board_add_shapes`, `board_update`, `sheet_write` (write). Two more are
+MCP only: `canvas_guide` tells AI how to write each kind of block, and `asset_add` stores an image or a
+file (at most 10 MB) through your asset upload callback (§5), signed and without a callback token.
+Together they reach everything a canvas holds (docs/45 §4.5a). Each other
 tool is an adapter over the §7b operation it stands for (HAPI-08; docs/24 §5.3 lists them) and
 answers what that operation answers, wrapped as untrusted data for reads. A write also takes from
 the file's write bucket shared with the API, and may carry `"_meta": {"idempotencyKey": "…"}` in
@@ -2342,9 +2431,11 @@ same tool layer as MCP, §7a):
 | One block | `GET …/blocks/{blockId}` | nested blocks too; `ETag` = block `rev` |
 | Find | `GET …/blocks:find?q=&types=a,b&limit=` | case-insensitive text match |
 | Change blocks | `POST …/blocks:batch {ops, mode?, confirm?}` | ops `append`, `insertAfter`, `replace`, `delete`, `editText`, each with optional `ifMatch` (block `rev`); `If-Match: "<doc rev>"` for the whole document. One transaction or none. Answer `{applied, mode, blockIds, rev}` |
-| Databases | `GET …/databases`, `POST …/databases`, `GET …/databases/{dbId}`, `GET …/databases/{dbId}/rows?filter=&sort=&fields=&limit=`, `POST …/databases/{dbId}/rows:upsert`, `POST …/databases/{dbId}/fields` | `filter` / `sort` are JSON arrays (`[{"f","op","v"}]`, `[{"f","dir"}]`) |
-| Boards | `POST …/boards {shapes, afterBlockId?, layout?}` (a new board block), `GET` / `POST …/boards/{boardId}/shapes` | |
-| Comments | `GET …/comments?resolved=`, `POST …/comments {text, blockId\|quote, threadId?}` | |
+| Databases | `GET …/databases`, `POST …/databases`, `GET …/databases/{dbId}`, `GET …/databases/{dbId}/rows?filter=&sort=&fields=&limit=`, `POST …/databases/{dbId}/rows:upsert`, `POST …/databases/{dbId}/fields`, `PATCH …/databases/{dbId} {ops, confirm?}` | `filter` / `sort` are JSON arrays (`[{"f","op","v"}]`, `[{"f","dir"}]`) |
+| Boards | `POST …/boards {shapes, afterBlockId?, layout?}` (a new board block), `GET` / `POST …/boards/{boardId}/shapes`, `PATCH …/boards/{boardId} {ops, confirm?}` | |
+| Spreadsheets | `GET …/sheets?sheetId=&sheet=&range=`, `POST …/sheets {sheetId?, name?, afterBlockId?, ops, confirm?}` | A1 addresses; at most 5,000 cells read and 10,000 written per call |
+| Page | `PATCH …/page {title?, icon?, tone?, aliases?}` | |
+| Comments | `GET …/comments?resolved=`, `POST …/comments {text, blockId\|quote, threadId?}`, `PATCH …/comments/{threadId} {resolved}` | |
 | Members | `GET …/members?q=&limit=` | never e-mail addresses |
 | Export / import | `GET …/export/{md\|html\|json\|ocanvas\|docx\|pdf}`, `POST …/import?format=` | import as in §7 (raw body, `import_formats`) |
 | Live blocks (§2c) | `POST …/live {blockIds, name}` ("Make live", `canvas:write`), `GET …/references`, `GET …/render?format=html` | `makeLive` asks your `POST /files` with the `X-OpenCanvas-Callback-Token` you send, `201 {liveFileId, blockId, kind}`; `references` lists `{blockId, type, fileId, refBlockId?, kind?, access}`; `render` is the read-only, sanitised HTML of a canvas (a live block's compact view for surfaces without the web component), live blocks resolved for the caller |
@@ -4092,6 +4183,28 @@ cancelled when its user's last connection leaves. Audit events go to the host as
 `{runId, fileId, userId, agent, event, counts, at}` with `event` one of `run.started`,
 `tool.called`, `run.finished`, `run.cancelled`, `run.undone`. No prompts, outputs or tool
 arguments are sent or logged.
+
+### 3.1a Runs of someone's own AI (AP-05, docs/45 §4.3)
+
+While an MCP client works on a page, the server owns one awareness entry for it:
+
+```json
+{ "agent": true,
+  "user": {"id": "mcp:<clientId>#<runId>", "name", "color", "agent": true, "onBehalfOfName"},
+  "cursor": {"blockId"},
+  "run": {"id", "client", "forId", "forName", "status", "summary", "blocks",
+          "sections": [{"id", "heading", "intent", "done"}]} }
+```
+
+`status`: `writing`, `done`, `stopped`, `lost` (no call for 2 minutes). `agent` and `run` sent by a
+client are removed: only the server says that an AI is at work. An agent account gets an ordinary
+person's entry, without `agent` or `run`. Suggestions carry `client`, the name shown for them.
+
+| Client → server | Who | Effect |
+|---|---|---|
+| `{"t":"run-stop","runId"}` | an editor | The run ends; its later writes answer `RUN_STOPPED` until it calls `run_finish` |
+| `{"t":"run-keep","runId"}` | an editor | The entry goes away |
+| `{"t":"run-undo","runId"}` | an editor | Takes back what the run wrote; blocks people changed since stay. In memory, up to 30 minutes after the run |
 
 ### 3.2 Partial sync: subdocuments on the room socket (PSYNC-02, ADR-076)
 
@@ -7182,7 +7295,7 @@ accepts `mode: "direct" | "suggest"` (§6.3); the host can force `suggest`.
 
 | Tool | Scope | Annotations | Input (sketch) | Output (sketch) |
 |---|---|---|---|---|
-| `canvas_read` | `canvas:read` | readOnly | `{fileId, format: "markdown"\|"json"\|"outline", blockIds?, maxChars?}` | `{title, version, rev, markdown? , blocks?, truncated}`; every block carries `blockId` and a `rev` hash for `ifMatch` |
+| `canvas_read` | `canvas:read` | readOnly | `{fileId, format: "markdown"\|"annotated"\|"json"\|"outline", blockIds?, maxChars?}` | `{title, version, rev, markdown? , blocks?, truncated}`; every block carries `blockId` and a `rev` hash for `ifMatch` |
 | `canvas_find` | `canvas:read` | readOnly | `{fileId, query, types?: ["heading","taskItem",…], limit?}` | `{matches:[{blockId, type, path, excerpt}]}` |
 | `canvas_search` | `canvas:read` | readOnly, openWorld | `{query, limit?}` | `{results:[{fileId, name, url, excerpt}]}`; only if the host implements `GET /search` (we have no index) |
 | `canvas_patch` | `canvas:write` | destructive when it deletes | `{fileId, ops:[{op:"append"\|"insertAfter"\|"replace"\|"delete"\|"editText", blockId?, ifMatch?, markdown?\|blocks?\|textEdits?}], mode?}` | `{applied, blockIds, stale:[{blockId, rev, markdown}], suggestionId?}` |
@@ -7192,10 +7305,22 @@ accepts `mode: "direct" | "suggest"` (§6.3); the host can force `suggest`.
 | `db_create` | `canvas:write` | | `{fileId, afterBlockId?, name, fields:[{name,type,options?}], rows?}` | `{dbId, blockId, fieldIds}` |
 | `db_add_field` | `canvas:write` | | `{fileId, dbId, name, type, options?, description?}` | `{fieldId}` |
 | `board_read` | `canvas:read` | readOnly | `{fileId, boardId}` | `{shapes:[{id, kind, text, x, y, w, h, tone, from?, to?}]}` |
-| `board_add_shapes` | `canvas:write` | | `{fileId, boardId? \| afterBlockId?, shapes:[{ref?, kind:"sticky"\|"rect"\|"ellipse"\|"diamond"\|"text"\|"arrow", text?, tone?, x?, y?, from?, to?}], layout?: "grid"\|"flow"\|"cluster"}` | `{boardId, shapeIds:{ref: id}}` (server lays out shapes without coordinates) |
+| `board_add_shapes` | `canvas:write` | | `{fileId, boardId? \| afterBlockId?, shapes:[{ref?, kind:"sticky"\|"rect"\|"ellipse"\|"diamond"\|"text"\|"arrow"\|"pen"\|"swatch"\|"image" or a library shape ("uml:class"), text?, tone?, x?, y?, w?, h?, from?, to?, set?}] \| source: {format:"drawio"\|"excalidraw", text}, layout?: "grid"\|"flow"\|"cluster"}` | `{boardId, shapeIds:{ref: id}}` (server lays out shapes without coordinates) |
+| `board_update` | `canvas:write` | destructive when it deletes | `{fileId, boardId, ops:[{op:"update", id, set} \| {op:"move", ids, dx, dy} \| {op:"delete", ids} \| {op:"order", ids, to} \| {op:"set", name}], confirm?}` | `{boardId, applied, shapes}` |
+| `db_update` | `canvas:write` | destructive when it deletes | `{fileId, dbId, ops:[{op:"set"\|"addField"\|"updateField"\|"deleteField"\|"moveField"\|"deleteRows"\|"moveRow"\|"setNote"\|"setView", …}], confirm?}` | `{dbId, applied, fieldIds, fields}` |
+| `sheet_read` | `canvas:read` | readOnly | `{fileId, sheetId?, sheet?, range?}` | `{sheets, sheet, range, values, formulas, next?}`; at most 5,000 cells |
+| `sheet_write` | `canvas:write` | destructive when it deletes | `{fileId, sheetId? \| afterBlockId?, name?, ops:[{op:"set", at, values} \| {op:"format", range, style} \| …], confirm?}` | `{sheetId, blockId?, sheets, applied, errors}`; at most 10,000 cells |
+| `canvas_set` | `canvas:write` | | `{fileId, title?, icon?, tone?, aliases?}` | `{title, icon, tone}` |
+| `asset_add` | `canvas:write` | | `{fileId, name, mime, data}` (base64, at most 10 MB) | `{url}`; the host keeps the file |
+| `canvas_guide` | any | readOnly | `{topic?}` | `{guide}`: how to write each kind of block; its examples are run by a test |
+| `comment_resolve` | `canvas:comment` | | `{fileId, threadId, resolved?}` | `{threadId, resolved}` |
 | `comment_add` | `canvas:comment` | | `{fileId, blockId \| quote, text, threadId?}` | `{threadId}` |
 | `comment_list` | `canvas:read` | readOnly | `{fileId, resolved?}` | `{threads:[{threadId, blockId, quote, resolved, messages:[{by, text, at}]}]}` |
 | `members_list` | `canvas:read` | readOnly | `{fileId, q?, limit?}` | `{members:[{id, name, detail}]}` (docs/21 rules: never e-mail) |
+| `canvas_create` | `canvas:create` | | `{title, outline?: [{heading, intent}], markdown?, parentFileId?}` | `{fileId, url, runId, sections: [{sectionId, heading}]}` |
+| `canvas_write` | `canvas:write` | | `{fileId, sectionId?, at?: "end", markdown, replace?, mode?}` | `{blockIds, mode, suggestionId?, runId, remaining}` |
+| `run_finish` | `canvas:write` | | `{fileId, summary?}` | what the run changed |
+| `canvas_share`, `agent_inbox`, `people_find` | agent accounts only (docs/45 §5A) | | | |
 | `suggestions_list` | `canvas:read` | readOnly | `{fileId}` | `{suggestions:[{suggestionId, by, runId, ops, status}]}` |
 
 Not exposed over MCP: accepting or rejecting suggestions (a human decision in the editor),
@@ -7209,7 +7334,7 @@ per user. Subscriptions (`subscriptions/listen`) come in phase 3.
 **Prompts.** `summarise_canvas`, `notes_to_tasks`, `draft_from_outline`: thin templates that
 name the tools above; useful in clients that surface MCP prompts as slash commands.
 
-**Confirmation.** Deleting more than 5 blocks, more than 50 rows, or a whole database or board
+**Confirmation.** Deleting more than 5 blocks, 50 rows or 20 shapes, a database field or a sheet
 returns `resultType:"input_required"` with a form elicitation ("Delete 12 blocks?"). A client
 without elicitation gets `CONFIRMATION_REQUIRED` and the call is not applied. The confirmation
 is shown by the client, so the host can also force `mode:"suggest"` for MCP writes.
@@ -7219,6 +7344,8 @@ is shown by the client, so the host can also force `mode:"suggest"` for MCP writ
 Tool errors are `isError:true` results with a code the model can act on: `STALE_BLOCK` (with the
 fresh block), `BLOCK_NOT_FOUND`, `ROLE_FORBIDDEN`, `SCOPE_REQUIRED`, `DOC_TOO_LARGE`,
 `CONFLICT` (room in a save conflict), `RATE_LIMITED` (with `retryAfterMs`), `BUDGET_EXHAUSTED`.
+Agent pages add `RUN_STOPPED` (a person pressed Stop: finish and tell them), `SECTION_NOT_FOUND` and,
+for agent accounts, `ASKER_REQUIRED`.
 Protocol-level auth failures are HTTP 401 or 403 as §7 describes.
 
 **MCP on the API (HAPI-08, 2026-11-25).** Each canvas tool is an adapter over the headless API
@@ -7227,7 +7354,9 @@ operation it stands for (`routes::v1::ops::MCP_TOOLS`: `canvas_read` → `readFi
 `board_read` → `readBoard`, `comment_list` → `listComments`, `members_list` → `listMembers`,
 `canvas_patch` → `batchBlocks`, `db_upsert_rows` → `upsertRows`, `db_create` →
 `createDatabase`, `db_add_field` → `addField`, `board_add_shapes` → `addShapes`, or
-`createBoard` without a `boardId`, `comment_add` → `addComment`), run by the same function as the
+`createBoard` without a `boardId`, `comment_add` → `addComment`, `comment_resolve` →
+`resolveComment`, `canvas_set` → `setPage`, `db_update` → `updateDatabase`, `board_update` →
+`updateBoard`, `sheet_read` → `readSheets`, `sheet_write` → `writeSheet`), run by the same function as the
 API (`ops::invoke`): one permission check, the same subject bucket and, for writes, the same
 per-file write bucket (`429` with `Retry-After` like the subject limit), and the API's
 idempotency store when the call carries `params._meta.idempotencyKey` (a replay answers the
@@ -7285,7 +7414,11 @@ the tool writes it, so people can follow the agent with follow mode.
 Default: **in-editor assistant writes `direct` for new content it creates (new blocks, new
 databases, new boards) and `suggest` for changes to existing content**; MCP writes default to
 `suggest` unless the token carries `canvas:write:direct`. Each host can override both (open
-question 2). The `suggestions` root is part of the file, so pending suggestions survive a save
+question 2). Each stored op carries what accepting it needs (AP-01): `was`, the target's text when it was
+suggested, and new content as `blocks` (plus `ext` data for SDK blocks). Accepting applies every op
+or none: changed text marks the suggestion `stale`, and an op this editor cannot apply leaves it
+`pending`; the person is told either way. The server dry-runs block ops, so content that could never
+be accepted is refused to the agent. The `suggestions` root is part of the file, so pending suggestions survive a save
 and reload like comments do. The role filter (COL-03) gains: `comment` may write `comments` and
 `suggestions` only.
 
@@ -7397,6 +7530,9 @@ Per-host settings in `hosts.toml` (§8.2 has the provider side):
 
 ```toml
 [host.ai]
+name            = "Nova"              # what AI is called on the pages: the assistant, and people's
+                                      # own AI apps. Default "Assistant" and the app's own name.
+                                      # Agent accounts keep their own names
 enabled         = true
 provider        = "claude"            # a profile from [ai.providers] in the server config
 model_agent     = "claude-opus-5-5"   # optional per-host overrides of the profile's models
@@ -8486,11 +8622,11 @@ A write runs in the file's live room as one transaction : everyone editing the c
 
 ## Operations
 
-Resource Operation Summary Canvas GET /api/v1/files/{fileId} Read a canvas as JSON blocks, Markdown or an outline Blocks GET /api/v1/files/{fileId}/blocks List top-level blocks Blocks GET /api/v1/files/{fileId}/blocks/{blockId} Read one block (also nested ones) Blocks GET /api/v1/files/{fileId}/blocks:find Find blocks whose text contains q (case-insensitive) Blocks POST /api/v1/files/{fileId}/blocks:batch Change blocks in one atomic transaction Blocks POST /api/v1/files/{fileId}/live Make blocks live Blocks GET /api/v1/files/{fileId}/references List the live blocks and block references Databases GET /api/v1/files/{fileId}/databases List databases with fields, row counts and views Databases POST /api/v1/files/{fileId}/databases Create a database block Databases GET /api/v1/files/{fileId}/databases/{dbId} Describe one database Databases GET /api/v1/files/{fileId}/databases/{dbId}/rows Query rows Databases POST /api/v1/files/{fileId}/databases/{dbId}/rows:upsert Create or update rows (at most 200) Databases POST /api/v1/files/{fileId}/databases/{dbId}/fields Add a field Boards POST /api/v1/files/{fileId}/boards Create a board block with shapes Boards GET /api/v1/files/{fileId}/boards/{boardId}/shapes Read a board's shapes Boards POST /api/v1/files/{fileId}/boards/{boardId}/shapes Add shapes to a board Comments GET /api/v1/files/{fileId}/comments List comment threads Comments POST /api/v1/files/{fileId}/comments Start a thread on a block or reply to one Members GET /api/v1/files/{fileId}/members People with access (id, name, detail; never e-mail) Export and import GET /api/v1/files/{fileId}/export/{format} Export the canvas Export and import GET /api/v1/files/{fileId}/render Render the canvas as read-only HTML Export and import POST /api/v1/files/{fileId}/import Import Markdown, HTML or CSV into the canvas Export and import POST /api/v1/convert Stateless conversion Automation GET /api/v1/files/{fileId}/automations List automation rules Automation POST /api/v1/files/{fileId}/automations:test Test run a rule Automation GET /api/v1/files/{fileId}/automations/runs Automation run history Automation PUT /api/v1/files/{fileId}/automations/{ruleId} Create or replace a rule Automation DELETE /api/v1/files/{fileId}/automations/{ruleId} Delete a rule Automation POST /api/v1/files/{fileId}/automations/{ruleId}/enable Switch a rule on or off Search POST /api/v1/extract Extract search.json Search GET /api/v1/search Search across canvases Plugins GET /api/v1/plugins The organisation's plugins Plugins GET /api/v1/plugins/catalog Browse the registries Plugins GET /api/v1/plugins/catalog/{registry}/{pluginId} A plugin's details Plugins POST /api/v1/plugins/install Install a plugin for the organisation Plugins POST /api/v1/plugins/upload Upload a signed package Plugins POST /api/v1/plugins/refresh Check the registries now Plugins GET /api/v1/plugins/policy The organisation's plugin policy Plugins PUT /api/v1/plugins/policy Set the plugin policy Plugins GET /api/v1/plugins/requests Requests for plugins Plugins POST /api/v1/plugins/requests Request a plugin Plugins POST /api/v1/plugins/requests/{requestId}/decline Decline a request Plugins POST /api/v1/plugins/requests/{requestId}/close Close a request Plugins PATCH /api/v1/plugins/{pluginId} Switch a plugin on or off, pin or unpin Plugins DELETE /api/v1/plugins/{pluginId} Uninstall a plugin Plugins POST /api/v1/plugins/{pluginId}/update Approve an update Plugins POST /api/v1/plugins/{pluginId}/rollback Roll back to the previous version Links GET /api/v1/files/{fileId}/backlinks Canvases that link to this canvas Links DELETE /api/v1/links/files/{fileId} Drop a deleted file's links from the index Links POST /api/v1/links/index Backfill the link index from your files Links GET /api/v1/graph The link graph between canvases Events and sync GET /api/v1/files/{fileId}/events Change events of one file, as Server-Sent Events or (with a WebSocket upgrade) JSON text messages Events and sync POST /api/v1/files/{fileId}/sync-token A ticket for the room WebSocket, so a Yjs-native client syncs the CRDT directly Admin POST /api/v1/files/{fileId}/commit Save now (200 saved, 202 queued in the outbox, 409 conflict) Admin POST /api/v1/files/{fileId}/role Change a user's role live (none disconnects them) Admin DELETE /api/v1/files/{fileId}/session Final save, disconnect everyone, drop every ticket Admin POST /api/v1/files/{fileId}/members:invalidate The member list changed; drop cached answers Admin POST /api/v1/offline/revoke Revoke every offline copy of a person OpenAPI document GET /api/v1/openapi.json This document 0.1 routes (deprecated) POST /v1/files/{fileId}/patch Patch blocks (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/commit Save now (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/role Change a role (0.1) 0.1 routes (deprecated) DELETE /v1/files/{fileId}/session Close the session (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/members/invalidate Members changed (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/import Import (0.1) 0.1 routes (deprecated) POST /v1/convert Convert (0.1)
+Resource Operation Summary Canvas GET /api/v1/files/{fileId} Read a canvas as JSON blocks, Markdown or an outline Canvas PATCH /api/v1/files/{fileId}/page Set the title, icon and colour Blocks GET /api/v1/files/{fileId}/blocks List top-level blocks Blocks GET /api/v1/files/{fileId}/blocks/{blockId} Read one block (also nested ones) Blocks GET /api/v1/files/{fileId}/blocks:find Find blocks whose text contains q (case-insensitive) Blocks POST /api/v1/files/{fileId}/blocks:batch Change blocks in one atomic transaction Blocks POST /api/v1/files/{fileId}/live Make blocks live Blocks GET /api/v1/files/{fileId}/references List the live blocks and block references Databases GET /api/v1/files/{fileId}/databases List databases with fields, row counts and views Databases POST /api/v1/files/{fileId}/databases Create a database block Databases GET /api/v1/files/{fileId}/databases/{dbId} Describe one database Databases PATCH /api/v1/files/{fileId}/databases/{dbId} Change a database Databases GET /api/v1/files/{fileId}/databases/{dbId}/rows Query rows Databases POST /api/v1/files/{fileId}/databases/{dbId}/rows:upsert Create or update rows (at most 200) Databases POST /api/v1/files/{fileId}/databases/{dbId}/fields Add a field Boards POST /api/v1/files/{fileId}/boards Create a board block with shapes Boards GET /api/v1/files/{fileId}/boards/{boardId}/shapes Read a board's shapes Boards POST /api/v1/files/{fileId}/boards/{boardId}/shapes Add shapes to a board Boards PATCH /api/v1/files/{fileId}/boards/{boardId} Change a board Spreadsheets POST /api/v1/files/{fileId}/sheets Create or change a spreadsheet Spreadsheets GET /api/v1/files/{fileId}/sheets Read spreadsheets Comments GET /api/v1/files/{fileId}/comments List comment threads Comments POST /api/v1/files/{fileId}/comments Start a thread on a block or reply to one Comments PATCH /api/v1/files/{fileId}/comments/{threadId} Resolve or reopen a thread Members GET /api/v1/files/{fileId}/members People with access (id, name, detail; never e-mail) Export and import GET /api/v1/files/{fileId}/export/{format} Export the canvas Export and import GET /api/v1/files/{fileId}/render Render the canvas as read-only HTML Export and import POST /api/v1/files/{fileId}/import Import Markdown, HTML or CSV into the canvas Export and import POST /api/v1/convert Stateless conversion Automation GET /api/v1/files/{fileId}/automations List automation rules Automation POST /api/v1/files/{fileId}/automations:test Test run a rule Automation GET /api/v1/files/{fileId}/automations/runs Automation run history Automation PUT /api/v1/files/{fileId}/automations/{ruleId} Create or replace a rule Automation DELETE /api/v1/files/{fileId}/automations/{ruleId} Delete a rule Automation POST /api/v1/files/{fileId}/automations/{ruleId}/enable Switch a rule on or off Search POST /api/v1/extract Extract search.json Search GET /api/v1/search Search across canvases Plugins GET /api/v1/plugins The organisation's plugins Plugins GET /api/v1/plugins/catalog Browse the registries Plugins GET /api/v1/plugins/catalog/{registry}/{pluginId} A plugin's details Plugins POST /api/v1/plugins/install Install a plugin for the organisation Plugins POST /api/v1/plugins/upload Upload a signed package Plugins POST /api/v1/plugins/refresh Check the registries now Plugins GET /api/v1/plugins/policy The organisation's plugin policy Plugins PUT /api/v1/plugins/policy Set the plugin policy Plugins GET /api/v1/plugins/requests Requests for plugins Plugins POST /api/v1/plugins/requests Request a plugin Plugins POST /api/v1/plugins/requests/{requestId}/decline Decline a request Plugins POST /api/v1/plugins/requests/{requestId}/close Close a request Plugins PATCH /api/v1/plugins/{pluginId} Switch a plugin on or off, pin or unpin Plugins DELETE /api/v1/plugins/{pluginId} Uninstall a plugin Plugins POST /api/v1/plugins/{pluginId}/update Approve an update Plugins POST /api/v1/plugins/{pluginId}/rollback Roll back to the previous version Links GET /api/v1/files/{fileId}/backlinks Canvases that link to this canvas Links DELETE /api/v1/links/files/{fileId} Drop a deleted file's links from the index Links POST /api/v1/links/index Backfill the link index from your files Links GET /api/v1/graph The link graph between canvases Events and sync GET /api/v1/files/{fileId}/events Change events of one file, as Server-Sent Events or (with a WebSocket upgrade) JSON text messages Events and sync POST /api/v1/files/{fileId}/sync-token A ticket for the room WebSocket, so a Yjs-native client syncs the CRDT directly Admin POST /api/v1/files/{fileId}/commit Save now (200 saved, 202 queued in the outbox, 409 conflict) Admin POST /api/v1/files/{fileId}/role Change a user's role live (none disconnects them) Admin DELETE /api/v1/files/{fileId}/session Final save, disconnect everyone, drop every ticket Admin POST /api/v1/files/{fileId}/members:invalidate The member list changed; drop cached answers Admin POST /api/v1/offline/revoke Revoke every offline copy of a person OpenAPI document GET /api/v1/openapi.json This document 0.1 routes (deprecated) POST /v1/files/{fileId}/patch Patch blocks (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/commit Save now (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/role Change a role (0.1) 0.1 routes (deprecated) DELETE /v1/files/{fileId}/session Close the session (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/members/invalidate Members changed (0.1) 0.1 routes (deprecated) POST /v1/files/{fileId}/import Import (0.1) 0.1 routes (deprecated) POST /v1/convert Convert (0.1)
 
 ## No "try it" console
 
-This reference has no console that sends requests from the page. The site is static (GitHub Pages) with no OpenCanvas server behind it, and a console would mean pasting a host key or a user token into a web page. Use the samples with your own server: every one of them can be copied, and the language you pick is remembered on your device. Last changed 2026-11-29 .
+This reference has no console that sends requests from the page. The site is static (GitHub Pages) with no OpenCanvas server behind it, and a console would mean pasting a host key or a user token into a web page. Use the samples with your own server: every one of them can be copied, and the language you pick is remembered on your device. Last changed 2026-12-30 .
 
 
 # Authentication
@@ -8511,7 +8647,7 @@ For code that acts for one of your users (an integration running as that user, a
 
 ## Scopes
 
-A token's scope is a ceiling: the operation's x-opencanvas-scope in the OpenAPI document must be within it, or the answer is 403 SCOPE_REQUIRED . Each scope includes the ones above it. Scope Allows Least role Operations canvas:read Read canvases, blocks, databases, boards, comments and members; export; stream events; a sync ticket with the view role. view readFile , listBlocks , getBlock , findBlocks , listDatabases , getDatabase , queryRows , readBoard , listComments , listMembers , exportFile , renderFile , listReferences , streamEvents , createSyncToken , convert , extract , search , listAutomations , listAutomationRuns , listBacklinks , getGraph canvas:comment Everything canvas:read allows, and start or reply to comment threads. comment addComment canvas:write Everything canvas:comment allows, and change blocks, databases and boards, and import. canvas:write:direct counts as canvas:write . edit batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , makeLive , importFile , testAutomation , saveAutomation , deleteAutomation , enableAutomation canvas:admin Save now, change a user's role, close the session, drop cached members. Counts for tokens only when the host sets [host.api] token_admin = true ; otherwise these are the host key's. host key, or a token with canvas:admin commitFile , setRole , closeSession , invalidateMembers , offlineRevoke
+A token's scope is a ceiling: the operation's x-opencanvas-scope in the OpenAPI document must be within it, or the answer is 403 SCOPE_REQUIRED . Each scope includes the ones above it. Scope Allows Least role Operations canvas:read Read canvases, blocks, databases, boards, comments and members; export; stream events; a sync ticket with the view role. view readFile , listBlocks , getBlock , findBlocks , listDatabases , getDatabase , queryRows , readBoard , listComments , listMembers , exportFile , renderFile , listReferences , streamEvents , createSyncToken , convert , extract , search , listAutomations , listAutomationRuns , listBacklinks , getGraph , readSheets canvas:comment Everything canvas:read allows, and start or reply to comment threads. comment addComment , resolveComment canvas:write Everything canvas:comment allows, and change blocks, databases and boards, and import. canvas:write:direct counts as canvas:write . edit batchBlocks , createDatabase , updateDatabase , upsertRows , addField , createBoard , addShapes , makeLive , importFile , testAutomation , saveAutomation , deleteAutomation , enableAutomation , updateBoard , setPage , writeSheet canvas:admin Save now, change a user's role, close the session, drop cached members. Counts for tokens only when the host sets [host.api] token_admin = true ; otherwise these are the host key's. host key, or a token with canvas:admin commitFile , setRole , closeSession , invalidateMembers , offlineRevoke
 
 ## Roles
 
@@ -8523,7 +8659,7 @@ Tokens live at most 15 minutes: an exp further ahead than that is refused ( 401 
 
 ## Errors
 
-Status Code When 401 UNAUTHENTICATED No credentials, an unknown host, or a wrong host key. 401 TOKEN_INVALID Signature, issuer, audience, a lifetime over 15 minutes, not yet valid, or no public base URL for the host. 401 TOKEN_EXPIRED The token's exp has passed. 403 SCOPE_REQUIRED The operation needs a scope the token lacks (admin operations: canvas:admin and token_admin ). 403 ROLE_FORBIDDEN The user's role on the file is too low, the file is not in files , or access was revoked. 403 FILES_REQUIRED No POST /access callback, and the token lists no files . 401 answers carry WWW-Authenticate: Bearer realm="opencanvas" (with error="invalid_token" for token problems). The MCP endpoint uses the same check with its own audience; see AI and MCP . Last changed 2026-11-29 .
+Status Code When 401 UNAUTHENTICATED No credentials, an unknown host, or a wrong host key. 401 TOKEN_INVALID Signature, issuer, audience, a lifetime over 15 minutes, not yet valid, or no public base URL for the host. 401 TOKEN_EXPIRED The token's exp has passed. 403 SCOPE_REQUIRED The operation needs a scope the token lacks (admin operations: canvas:admin and token_admin ). 403 ROLE_FORBIDDEN The user's role on the file is too low, the file is not in files , or access was revoked. 403 FILES_REQUIRED No POST /access callback, and the token lists no files . 401 answers carry WWW-Authenticate: Bearer realm="opencanvas" (with error="invalid_token" for token problems). The MCP endpoint uses the same check with its own audience; see AI and MCP . Last changed 2026-12-30 .
 
 
 # Errors
@@ -8550,7 +8686,7 @@ Authentication, the API switch, rate limits and availability: every /api/v1 oper
 
 ## Operation-specific
 
-Each operation's section in the reference lists the ones it can answer. Code Status Meaning BAD_INPUT 400 The request is not what the operation takes: the body is not a JSON object, a field is missing or has the wrong type, an op, mode, format or event type is unknown, or fileId is longer than 1,024 bytes. detail says which. readFile , findBlocks , batchBlocks , createDatabase , queryRows , upsertRows , addField , createBoard , addShapes , addComment , makeLive , setRole , streamEvents , search , offlineRevoke , testAutomation , saveAutomation , deleteAutomation , enableAutomation , listBacklinks , deleteFileLinks , indexLinks , getGraph , installPlugin , putPluginPolicy , requestPlugin , declinePluginRequest , patchPlugin , updatePlugin CURSOR_INVALID 400 The cursor is not one this server signed for this file and query: changed, truncated, from another host, or sent with a different filter , sort or fields . Pass next_cursor back unchanged. listBlocks , queryRows IDEMPOTENCY_KEY_INVALID 400 The Idempotency-Key header is empty, longer than 255 bytes, or has characters outside visible ASCII. batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , makeLive , importFile , commitFile , setRole , invalidateMembers , testAutomation , saveAutomation , deleteAutomation , enableAutomation IMPORT_INVALID 400 The file could not be read: not UTF-8, a malformed CSV, or a diagram that is unreadable, too deep or declares entities. importFile , legacyImport INPUT_INVALID 400 Convert: the body is not a readable .ocanvas file. convert , legacyConvert ROLE_INVALID 400 role is not view , comment , edit or none . setRole , legacySetRole RULE_INVALID 400 The rule does not parse, names an action the host does not allow, or schedules more often than the minimum. saveAutomation RULE_LIMIT 400 The canvas has max_rules rules; delete one to add another. saveAutomation URL_NOT_ALLOWED 400 A URL call to an origin that is neither the host's callback origin nor in [host.automation] allow_origins (ADR-068). saveAutomation USER_TOKEN_REQUIRED 400 Search runs as a person, so the host's permissions apply; a host key has no person. search , listBacklinks , getGraph EXPORT_OFF 403 The host's export settings do not allow this format. exportFile HOST_KEY_REQUIRED 403 Index maintenance ( DELETE /api/v1/links/files/{fileId} , POST /api/v1/links/index ) is for your application, with the host key; a person's token is refused. deleteFileLinks , indexLinks , getPlugins , listPluginCatalog , getPluginDetails , installPlugin , uploadPlugin , refreshPlugins , getPluginPolicy , putPluginPolicy , listPluginRequests , requestPlugin , declinePluginRequest , closePluginRequest , patchPlugin , removePlugin , updatePlugin , rollbackPlugin IMPORT_OFF 403 The format is not in the host's [host.flags] import_formats , or the operator set OC_IMPORT=off . importFile , legacyImport LIVE_DEPTH 403 The canvas is itself a live file ( meta.kind = "live" ), which may not contain live blocks or references (the depth rule, docs/27 §2.2). makeLive PLUGIN_ADMIN_REQUIRED 403 Installing, updating, removing, the policy and answering requests are for plugin admins: the host key, or a launch token with perms.plugins: "admin" . People may request (unless the policy is "Only admins"), or install plugins on the allowed list in "anyone" mode. installPlugin , uploadPlugin , refreshPlugins , putPluginPolicy , requestPlugin , declinePluginRequest , closePluginRequest , patchPlugin , removePlugin , updatePlugin , rollbackPlugin PLUGIN_CEILING 403 The plugin asks for a permission above the operator's or the host's ceiling. who says which. installPlugin , requestPlugin , updatePlugin PLUGIN_SERVER_OFF 403 The plugin has server parts, and the operator ( [plugins] server_code ) or the host's policy does not allow them. who says which. installPlugin , requestPlugin , updatePlugin PLUGIN_SOURCE_OFF 403 The registry (or uploads) is switched off by the host's policy or the operator. installPlugin , uploadPlugin AUTOMATION_OFF 404 The operator has not turned automation on for this host. listAutomations , testAutomation , listAutomationRuns , saveAutomation , deleteAutomation , enableAutomation BLOCK_NOT_FOUND 404 No block in the canvas has that blockId (the path's, an op's blockId , or a comment's blockId ). getBlock , batchBlocks , createDatabase , addComment , makeLive , importFile , legacyPatch , legacyImport DB_NOT_FOUND 404 The canvas has no database with that dbId . getDatabase FORMAT_UNSUPPORTED 404, 400 Export (404): the format in the path is not one of md , html , json , ocanvas , docx , pdf . Convert (400): from or to is not supported. exportFile , renderFile , convert , legacyConvert LINKS_OFF 404 Backlinks and the link index need [host.flags] links = true and a database (not Redis-only storage). listBacklinks , deleteFileLinks , indexLinks , getGraph LIVE_OFF 404 Live block operations need [host.flags] live_blocks = true in the host's entry of the hosts file. makeLive NOT_FOUND 404 An unknown database, board or comment thread id, or a path that is no API operation. getDatabase , queryRows , upsertRows , addField , createBoard , readBoard , addShapes , addComment PLUGINS_OFF 404 The operator has no [plugins] configuration, or the host has not set [host.flags] plugins = true . getPlugins , listPluginCatalog , getPluginDetails , installPlugin , uploadPlugin , refreshPlugins , getPluginPolicy , putPluginPolicy , listPluginRequests , requestPlugin , declinePluginRequest , closePluginRequest , patchPlugin , removePlugin , updatePlugin , rollbackPlugin PLUGIN_NOT_FOUND 404 No such registry, plugin, version, install or request for this host. getPluginDetails , installPlugin , requestPlugin , declinePluginRequest , closePluginRequest , patchPlugin , removePlugin , updatePlugin , rollbackPlugin RULE_NOT_FOUND 404 No rule with that id in this canvas. deleteAutomation , enableAutomation SEARCH_UNAVAILABLE 404 The host has not turned on [host.search] callback , or its GET /search answered 404, 405 or 501. search CONFIRMATION_REQUIRED 409 The batch deletes more than 5 blocks. Send it again with "confirm": true . batchBlocks CONFLICT 409 Your save callback answered that the file changed outside OpenCanvas; the host's conflict policy runs and the save is not retried. importFile , commitFile , legacyPatch , legacyCommit , legacyImport IDEMPOTENCY_IN_PROGRESS 409 A request with the same key is still running, on this or another node. Retry after Retry-After (1 second) to get its answer. batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , makeLive , importFile , commitFile , setRole , invalidateMembers , testAutomation , saveAutomation , deleteAutomation , enableAutomation PLUGIN_CONSENT_REQUIRED 409 accept must list every permission the package asks for (flat names such as canvas.write , network:https://… ). The answer's permissions is the full list to show and accept. installPlugin , updatePlugin PLUGIN_NO_ROLLBACK 409 Roll back needs the version before the last update, still on this server. rollbackPlugin CURSOR_EXPIRED 410 Cursors last an hour. Start the walk again without one. listBlocks , queryRows FILE_GONE 410 Your POST /access answered 410 (or gone ) for the canvas asked about. listBacklinks , getGraph STALE_BLOCK 412 A block op's ifMatch or the If-Match header names a revision that is no longer current. fresh carries the current state: the changed blocks with their rev and Markdown, or the document rev . Nothing was applied. batchBlocks BODY_TOO_LARGE 413 The request body is over the server's limit (at least 5 MiB, the import limit). batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , importFile , commitFile , setRole , invalidateMembers , convert , extract , offlineRevoke , testAutomation , saveAutomation , enableAutomation DOC_TOO_LARGE 413 The change would make the canvas larger than the server's document limit. importFile , legacyPatch , legacyImport IMPORT_TOO_LARGE 413 The file is over 5 MiB, or a CSV has more than 10,000 rows or 200 columns. importFile , legacyImport EXTRACT_TOO_SLOW 422 Extraction has a 2 s budget per file. extract IDEMPOTENCY_KEY_REUSED 422 The key was used in the last 24 hours with another method, path or body. Use a new key for a new request. batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , makeLive , importFile , commitFile , setRole , invalidateMembers , testAutomation , saveAutomation , deleteAutomation , enableAutomation NOT_OCANVAS 422 The extract body is not a readable .ocanvas (or not UTF-8 Markdown). extract PLUGIN_BAD_SIGNATURE 422 A signature does not verify. installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_INCOMPATIBLE 422, 403 engines.opencanvas does not include this server's version. installPlugin , uploadPlugin , requestPlugin , updatePlugin , rollbackPlugin PLUGIN_INVALID 422 The package is not a well-formed .ocplugin : zip, manifest, paths, sizes, icon or screenshots. installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_NOT_IN_INDEX 422 The package is signed but not listed in the registry's current index (for uploads: in no configured registry). installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_REVOKED 422, 403 The version, the plugin or its publisher is revoked in the signed index; it cannot be installed, pinned or rolled back to. installPlugin , uploadPlugin , requestPlugin , updatePlugin , rollbackPlugin PLUGIN_TAMPERED 422 A file differs from the hash in the manifest, a file is not named in it or is missing, or the package differs from the version in the index. installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_UNKNOWN_KEY 422 Signed by a key that is not registered for the publisher (or is not the marketplace's). installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_UNSIGNED 422, 403 A required signature is missing. Unsigned packages come only from a private registry the operator names with allow_unsigned . installPlugin , uploadPlugin , requestPlugin , updatePlugin , rollbackPlugin TOO_MANY_STREAMS 429 A server holds at most 100 event streams per file. Close one, or share one stream between your workers. streamEvents LIVE_CREATE_UNSUPPORTED 501 Your POST {callback_base}/files answered 404, 405 or 501: "Make live" needs it. makeLive PDF_RENDERER_NOT_CONFIGURED 501 PDF needs the operator to run the Gotenberg sidecar and set OC_PDF_RENDERER . exportFile , convert , legacyConvert HOST_ERROR 502 The host's search callback failed or answered something that is not a search answer. search HOST_UNAVAILABLE 502 Your load or save callback failed or timed out, so the file could not be loaded or saved. readFile , batchBlocks , createDatabase , upsertRows , addField , createBoard , addShapes , addComment , exportFile , renderFile , makeLive , importFile , legacyPatch , legacyImport , listAutomations , testAutomation , listAutomationRuns , saveAutomation , deleteAutomation , enableAutomation INDEX_EXPIRED 503 The registry's signed index is past its expires (it is refreshed at least weekly); installed plugins keep running. installPlugin , updatePlugin PLUGIN_REGISTRY_UNAVAILABLE 503, 422 The registry's signed index has not been fetched yet, or the package could not be downloaded. installPlugin , updatePlugin ROOM_UNAVAILABLE 503 The change could not be stored in the live room. Retry. importFile , legacyPatch , legacyImport HOST_TIMEOUT 504 The host's search callback took longer than [host.search] timeout_ms (default 8 s). search
+Each operation's section in the reference lists the ones it can answer. Code Status Meaning BAD_INPUT 400 The request is not what the operation takes: the body is not a JSON object, a field is missing or has the wrong type, an op, mode, format or event type is unknown, or fileId is longer than 1,024 bytes. detail says which. readFile , findBlocks , batchBlocks , createDatabase , updateDatabase , queryRows , upsertRows , addField , createBoard , addShapes , addComment , makeLive , setRole , streamEvents , search , offlineRevoke , testAutomation , saveAutomation , deleteAutomation , enableAutomation , listBacklinks , deleteFileLinks , indexLinks , getGraph , installPlugin , putPluginPolicy , requestPlugin , declinePluginRequest , patchPlugin , updatePlugin , updateBoard , setPage , writeSheet , readSheets , resolveComment CURSOR_INVALID 400 The cursor is not one this server signed for this file and query: changed, truncated, from another host, or sent with a different filter , sort or fields . Pass next_cursor back unchanged. listBlocks , queryRows IDEMPOTENCY_KEY_INVALID 400 The Idempotency-Key header is empty, longer than 255 bytes, or has characters outside visible ASCII. batchBlocks , createDatabase , updateDatabase , upsertRows , addField , createBoard , addShapes , addComment , makeLive , importFile , commitFile , setRole , invalidateMembers , testAutomation , saveAutomation , deleteAutomation , enableAutomation , updateBoard , setPage , writeSheet , resolveComment IMPORT_INVALID 400 The file could not be read: not UTF-8, a malformed CSV, or a diagram that is unreadable, too deep or declares entities. importFile , legacyImport INPUT_INVALID 400 Convert: the body is not a readable .ocanvas file. convert , legacyConvert ROLE_INVALID 400 role is not view , comment , edit or none . setRole , legacySetRole RULE_INVALID 400 The rule does not parse, names an action the host does not allow, or schedules more often than the minimum. saveAutomation RULE_LIMIT 400 The canvas has max_rules rules; delete one to add another. saveAutomation URL_NOT_ALLOWED 400 A URL call to an origin that is neither the host's callback origin nor in [host.automation] allow_origins (ADR-068). saveAutomation USER_TOKEN_REQUIRED 400 Search runs as a person, so the host's permissions apply; a host key has no person. search , listBacklinks , getGraph ASKER_REQUIRED 403 The token is for an agent account ( agent: true ) and the file is not one it made. Over this API an agent reaches only its own files; over MCP it names the person it works for. EXPORT_OFF 403 The host's export settings do not allow this format. exportFile HOST_KEY_REQUIRED 403 Index maintenance ( DELETE /api/v1/links/files/{fileId} , POST /api/v1/links/index ) is for your application, with the host key; a person's token is refused. deleteFileLinks , indexLinks , getPlugins , listPluginCatalog , getPluginDetails , installPlugin , uploadPlugin , refreshPlugins , getPluginPolicy , putPluginPolicy , listPluginRequests , requestPlugin , declinePluginRequest , closePluginRequest , patchPlugin , removePlugin , updatePlugin , rollbackPlugin IMPORT_OFF 403 The format is not in the host's [host.flags] import_formats , or the operator set OC_IMPORT=off . importFile , legacyImport LIVE_DEPTH 403 The canvas is itself a live file ( meta.kind = "live" ), which may not contain live blocks or references (the depth rule, docs/27 §2.2). makeLive PLUGIN_ADMIN_REQUIRED 403 Installing, updating, removing, the policy and answering requests are for plugin admins: the host key, or a launch token with perms.plugins: "admin" . People may request (unless the policy is "Only admins"), or install plugins on the allowed list in "anyone" mode. installPlugin , uploadPlugin , refreshPlugins , putPluginPolicy , requestPlugin , declinePluginRequest , closePluginRequest , patchPlugin , removePlugin , updatePlugin , rollbackPlugin PLUGIN_CEILING 403 The plugin asks for a permission above the operator's or the host's ceiling. who says which. installPlugin , requestPlugin , updatePlugin PLUGIN_SERVER_OFF 403 The plugin has server parts, and the operator ( [plugins] server_code ) or the host's policy does not allow them. who says which. installPlugin , requestPlugin , updatePlugin PLUGIN_SOURCE_OFF 403 The registry (or uploads) is switched off by the host's policy or the operator. installPlugin , uploadPlugin AUTOMATION_OFF 404 The operator has not turned automation on for this host. listAutomations , testAutomation , listAutomationRuns , saveAutomation , deleteAutomation , enableAutomation BLOCK_NOT_FOUND 404 No block in the canvas has that blockId (the path's, an op's blockId , or a comment's blockId ). getBlock , batchBlocks , createDatabase , addComment , makeLive , importFile , legacyPatch , legacyImport , resolveComment DB_NOT_FOUND 404 The canvas has no database with that dbId . getDatabase FORMAT_UNSUPPORTED 404, 400 Export (404): the format in the path is not one of md , html , json , ocanvas , docx , pdf . Convert (400): from or to is not supported. exportFile , renderFile , convert , legacyConvert LINKS_OFF 404 Backlinks and the link index need [host.flags] links = true and a database (not Redis-only storage). listBacklinks , deleteFileLinks , indexLinks , getGraph LIVE_OFF 404 Live block operations need [host.flags] live_blocks = true in the host's entry of the hosts file. makeLive NOT_FOUND 404 An unknown database, board or comment thread id, or a path that is no API operation. getDatabase , updateDatabase , queryRows , upsertRows , addField , createBoard , readBoard , addShapes , addComment , updateBoard , setPage , writeSheet , readSheets , resolveComment PLUGINS_OFF 404 The operator has no [plugins] configuration, or the host has not set [host.flags] plugins = true . getPlugins , listPluginCatalog , getPluginDetails , installPlugin , uploadPlugin , refreshPlugins , getPluginPolicy , putPluginPolicy , listPluginRequests , requestPlugin , declinePluginRequest , closePluginRequest , patchPlugin , removePlugin , updatePlugin , rollbackPlugin PLUGIN_NOT_FOUND 404 No such registry, plugin, version, install or request for this host. getPluginDetails , installPlugin , requestPlugin , declinePluginRequest , closePluginRequest , patchPlugin , removePlugin , updatePlugin , rollbackPlugin RULE_NOT_FOUND 404 No rule with that id in this canvas. deleteAutomation , enableAutomation SEARCH_UNAVAILABLE 404 The host has not turned on [host.search] callback , or its GET /search answered 404, 405 or 501. search CONFIRMATION_REQUIRED 409 The batch deletes more than 5 blocks. Send it again with "confirm": true . batchBlocks , updateDatabase , updateBoard , writeSheet CONFLICT 409 Your save callback answered that the file changed outside OpenCanvas; the host's conflict policy runs and the save is not retried. importFile , commitFile , legacyPatch , legacyCommit , legacyImport IDEMPOTENCY_IN_PROGRESS 409 A request with the same key is still running, on this or another node. Retry after Retry-After (1 second) to get its answer. batchBlocks , createDatabase , updateDatabase , upsertRows , addField , createBoard , addShapes , addComment , makeLive , importFile , commitFile , setRole , invalidateMembers , testAutomation , saveAutomation , deleteAutomation , enableAutomation , updateBoard , setPage , writeSheet , resolveComment PLUGIN_CONSENT_REQUIRED 409 accept must list every permission the package asks for (flat names such as canvas.write , network:https://… ). The answer's permissions is the full list to show and accept. installPlugin , updatePlugin PLUGIN_NO_ROLLBACK 409 Roll back needs the version before the last update, still on this server. rollbackPlugin CURSOR_EXPIRED 410 Cursors last an hour. Start the walk again without one. listBlocks , queryRows FILE_GONE 410 Your POST /access answered 410 (or gone ) for the canvas asked about. listBacklinks , getGraph STALE_BLOCK 412 A block op's ifMatch or the If-Match header names a revision that is no longer current. fresh carries the current state: the changed blocks with their rev and Markdown, or the document rev . Nothing was applied. batchBlocks BODY_TOO_LARGE 413 The request body is over the server's limit (at least 5 MiB, the import limit). batchBlocks , createDatabase , updateDatabase , upsertRows , addField , createBoard , addShapes , addComment , importFile , commitFile , setRole , invalidateMembers , convert , extract , offlineRevoke , testAutomation , saveAutomation , enableAutomation , updateBoard , setPage , writeSheet , resolveComment DOC_TOO_LARGE 413 The change would make the canvas larger than the server's document limit. importFile , legacyPatch , legacyImport IMPORT_TOO_LARGE 413 The file is over 5 MiB, or a CSV has more than 10,000 rows or 200 columns. importFile , legacyImport EXTRACT_TOO_SLOW 422 Extraction has a 2 s budget per file. extract IDEMPOTENCY_KEY_REUSED 422 The key was used in the last 24 hours with another method, path or body. Use a new key for a new request. batchBlocks , createDatabase , updateDatabase , upsertRows , addField , createBoard , addShapes , addComment , makeLive , importFile , commitFile , setRole , invalidateMembers , testAutomation , saveAutomation , deleteAutomation , enableAutomation , updateBoard , setPage , writeSheet , resolveComment NOT_OCANVAS 422 The extract body is not a readable .ocanvas (or not UTF-8 Markdown). extract PLUGIN_BAD_SIGNATURE 422 A signature does not verify. installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_INCOMPATIBLE 422, 403 engines.opencanvas does not include this server's version. installPlugin , uploadPlugin , requestPlugin , updatePlugin , rollbackPlugin PLUGIN_INVALID 422 The package is not a well-formed .ocplugin : zip, manifest, paths, sizes, icon or screenshots. installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_NOT_IN_INDEX 422 The package is signed but not listed in the registry's current index (for uploads: in no configured registry). installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_REVOKED 422, 403 The version, the plugin or its publisher is revoked in the signed index; it cannot be installed, pinned or rolled back to. installPlugin , uploadPlugin , requestPlugin , updatePlugin , rollbackPlugin PLUGIN_TAMPERED 422 A file differs from the hash in the manifest, a file is not named in it or is missing, or the package differs from the version in the index. installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_UNKNOWN_KEY 422 Signed by a key that is not registered for the publisher (or is not the marketplace's). installPlugin , uploadPlugin , updatePlugin , rollbackPlugin PLUGIN_UNSIGNED 422, 403 A required signature is missing. Unsigned packages come only from a private registry the operator names with allow_unsigned . installPlugin , uploadPlugin , requestPlugin , updatePlugin , rollbackPlugin TOO_MANY_STREAMS 429 A server holds at most 100 event streams per file. Close one, or share one stream between your workers. streamEvents LIVE_CREATE_UNSUPPORTED 501 Your POST {callback_base}/files answered 404, 405 or 501: "Make live" needs it. makeLive PDF_RENDERER_NOT_CONFIGURED 501 PDF needs the operator to run the Gotenberg sidecar and set OC_PDF_RENDERER . exportFile , convert , legacyConvert HOST_ERROR 502 The host's search callback failed or answered something that is not a search answer. search HOST_UNAVAILABLE 502 Your load or save callback failed or timed out, so the file could not be loaded or saved. readFile , batchBlocks , createDatabase , updateDatabase , upsertRows , addField , createBoard , addShapes , addComment , exportFile , renderFile , makeLive , importFile , legacyPatch , legacyImport , listAutomations , testAutomation , listAutomationRuns , saveAutomation , deleteAutomation , enableAutomation , updateBoard , setPage , writeSheet , resolveComment INDEX_EXPIRED 503 The registry's signed index is past its expires (it is refreshed at least weekly); installed plugins keep running. installPlugin , updatePlugin PLUGIN_REGISTRY_UNAVAILABLE 503, 422 The registry's signed index has not been fetched yet, or the package could not be downloaded. installPlugin , updatePlugin ROOM_UNAVAILABLE 503 The change could not be stored in the live room. Retry. importFile , legacyPatch , legacyImport HOST_TIMEOUT 504 The host's search callback took longer than [host.search] timeout_ms (default 8 s). search
 
 ## Router fallbacks
 
@@ -8562,7 +8698,7 @@ The deprecated /v1/... routes answer {"error": {"code", "message"}} with these a
 
 ## The 0.1 routes
 
-The deprecated /v1/files/{fileId}/... routes keep their old error shape, {"error": {"code": "...", "message": "..."}} , with the same codes. Only /api/v1 answers problem details. Last changed 2026-11-29 .
+The deprecated /v1/files/{fileId}/... routes keep their old error shape, {"error": {"code": "...", "message": "..."}} , with the same codes. Only /api/v1 answers problem details. Last changed 2026-12-30 .
 
 
 # Pagination
@@ -8587,7 +8723,7 @@ Opaque and signed. Do not build or change them; a changed cursor answers 400 CUR
 
 ## Errors
 
-Status Code When 400 CURSOR_INVALID Not a cursor this server signed for this file and query. 410 CURSOR_EXPIRED Older than an hour. 400 BAD_INPUT filter or sort is not a JSON array. Last changed 2026-11-29 .
+Status Code When 400 CURSOR_INVALID Not a cursor this server signed for this file and query. 410 CURSOR_EXPIRED Older than an hour. 400 BAD_INPUT filter or sort is not a JSON array. Last changed 2026-12-30 .
 
 
 # Idempotency
@@ -8616,7 +8752,7 @@ The request's hash and the write's answer: ids, counts and revisions. Never docu
 
 ## In the clients
 
-The TypeScript and Rust clients send a random key on every write and reuse it for each retry of that call. Pass your own key when a retry may come from another process (a job queue that re-runs a job after a crash): Your own key curl TypeScript Rust Python curl -s -X POST "https://canvas.example.com/api/v1/files/doc_1/comments" \ -H "X-OpenCanvas-Host: acme" -H "X-OpenCanvas-Key: $OC_API_KEY" \ -H "Content-Type: application/json" \ -H "Idempotency-Key: remind-2026-11-25-doc_1" \ -d '{"text": "Is Friday still right?", "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"}' const res = await oc.call( "addComment", { fileId: "doc_1", body: { text: "Is Friday still right?", blockId: "b_01m87jv4rtkdxymn93jwtx35sk" } }, { idempotencyKey: "remind-2026-11-25-doc_1" }, ); console.log(res.replayed); // true when the server answered from the stored result use opencanvas_client::{CallOptions, Params}; use serde_json::json; let res = oc .call( "addComment", &Params::file("doc_1").json(json!({"text": "Is Friday still right?", "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"})), &CallOptions::key("remind-2026-11-25-doc_1"), ) .await?; println!("replayed: {}", res.replayed); r = api.post( f"{BASE}/files/doc_1/comments", json={"text": "Is Friday still right?", "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"}, headers={"Idempotency-Key": "remind-2026-11-25-doc_1"}, timeout=30, ) replayed = r.headers.get("Idempotency-Replayed") == "true" Last changed 2026-11-29 .
+The TypeScript and Rust clients send a random key on every write and reuse it for each retry of that call. Pass your own key when a retry may come from another process (a job queue that re-runs a job after a crash): Your own key curl TypeScript Rust Python curl -s -X POST "https://canvas.example.com/api/v1/files/doc_1/comments" \ -H "X-OpenCanvas-Host: acme" -H "X-OpenCanvas-Key: $OC_API_KEY" \ -H "Content-Type: application/json" \ -H "Idempotency-Key: remind-2026-11-25-doc_1" \ -d '{"text": "Is Friday still right?", "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"}' const res = await oc.call( "addComment", { fileId: "doc_1", body: { text: "Is Friday still right?", blockId: "b_01m87jv4rtkdxymn93jwtx35sk" } }, { idempotencyKey: "remind-2026-11-25-doc_1" }, ); console.log(res.replayed); // true when the server answered from the stored result use opencanvas_client::{CallOptions, Params}; use serde_json::json; let res = oc .call( "addComment", &Params::file("doc_1").json(json!({"text": "Is Friday still right?", "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"})), &CallOptions::key("remind-2026-11-25-doc_1"), ) .await?; println!("replayed: {}", res.replayed); r = api.post( f"{BASE}/files/doc_1/comments", json={"text": "Is Friday still right?", "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"}, headers={"Idempotency-Key": "remind-2026-11-25-doc_1"}, timeout=30, ) replayed = r.headers.get("Idempotency-Replayed") == "true" Last changed 2026-12-30 .
 
 
 # Rate limits
@@ -8641,7 +8777,7 @@ The answer is 429 RATE_LIMITED with Retry-After (seconds). Wait that long, then 
 
 ## Other limits
 
-At most 100 event streams per file on one server ( 429 TOO_MANY_STREAMS ). At most 200 rows per rows:upsert and per page of queryRows ; at most 100 blocks per page of listBlocks . Import files up to 5 MiB; CSV up to 10,000 rows and 200 columns ( 413 IMPORT_TOO_LARGE ). A batch that deletes more than 5 blocks needs "confirm": true . Last changed 2026-11-29 .
+At most 100 event streams per file on one server ( 429 TOO_MANY_STREAMS ). At most 200 rows per rows:upsert and per page of queryRows ; at most 100 blocks per page of listBlocks . Import files up to 5 MiB; CSV up to 10,000 rows and 200 columns ( 413 IMPORT_TOO_LARGE ). A batch that deletes more than 5 blocks needs "confirm": true . Last changed 2026-12-30 .
 
 
 # Events
@@ -8674,7 +8810,7 @@ At most 100 streams per file on one server: 429 TOO_MANY_STREAMS . Share one str
 
 ## Sync the document itself
 
-A Yjs-native program (yrs, Yjs, y-crdt bindings) can hold the CRDT document instead of calling the API per change: POST /api/v1/files/{fileId}/sync-token answers a ticket for the room WebSocket. {"ticket": "01M87JV4T23GYQ773ZF1WN91VA", "room": "r_2whbv4nncveupmqu35cywoidfe", "role": "edit", "url": "/v1/collab/r_2whbv4nncveupmqu35cywoidfe?ticket=01M87JV4T23GYQ773ZF1WN91VA", "expiresAt": 1795551874, "connectWithinSecs": 60} Connect a y-websocket client to url within 60 seconds. role is the effective one, min(scope, role) : a canvas:read token gets view , and the room refuses its writes as it would a viewer's. The session ends at expiresAt (at most 15 minutes, never after the token's exp ); ask for a new ticket to continue. The answer is a credential: Cache-Control: no-store , and it is never stored for idempotent replays. See createSyncToken . Last changed 2026-11-29 .
+A Yjs-native program (yrs, Yjs, y-crdt bindings) can hold the CRDT document instead of calling the API per change: POST /api/v1/files/{fileId}/sync-token answers a ticket for the room WebSocket. {"ticket": "01M87JV4T23GYQ773ZF1WN91VA", "room": "r_2whbv4nncveupmqu35cywoidfe", "role": "edit", "url": "/v1/collab/r_2whbv4nncveupmqu35cywoidfe?ticket=01M87JV4T23GYQ773ZF1WN91VA", "expiresAt": 1795551874, "connectWithinSecs": 60} Connect a y-websocket client to url within 60 seconds. role is the effective one, min(scope, role) : a canvas:read token gets view , and the room refuses its writes as it would a viewer's. The session ends at expiresAt (at most 15 minutes, never after the token's exp ); ask for a new ticket to continue. The answer is a credential: Cache-Control: no-store , and it is never stored for idempotent replays. See createSyncToken . Last changed 2026-12-30 .
 
 
 # Webhooks
@@ -8711,7 +8847,7 @@ Answer any 2xx quickly (10-second timeout) and do the work afterwards. Your answ
 
 ## Metrics
 
-oc_webhook_deliveries_total{host,result} ( ok , retry , rejected , gave_up , refused ) and oc_webhook_delivery_seconds{host} (one attempt's time), on the operations dashboard's "Webhooks" row. Last changed 2026-11-29 .
+oc_webhook_deliveries_total{host,result} ( ok , retry , rejected , gave_up , refused ) and oc_webhook_delivery_seconds{host} (one attempt's time), on the operations dashboard's "Webhooks" row. Last changed 2026-12-30 .
 
 
 # SDKs
@@ -8748,7 +8884,7 @@ crates/oc-server/api/conformance.json is one list of scenarios that both clients
 
 ## Block SDK
 
-To add your own block types to the editor rather than call the API, use @opencanvas/block-sdk . It is a different package: blocks run sandboxed inside the canvas, not on your server. See the Block SDK guide . Last changed 2026-11-29 .
+To add your own block types to the editor rather than call the API, use @opencanvas/block-sdk . It is a different package: blocks run sandboxed inside the canvas, not on your server. See the Block SDK guide . Last changed 2026-12-30 .
 
 
 # API changelog
@@ -8758,6 +8894,10 @@ URL: https://canvas.casualoffice.org/api/changelog.html
 ## API changelog
 
 The API-relevant entries of CHANGELOG.md , newest first. The OpenAPI document is version 1.0.0 ; within /api/v1 changes are additive, and a breaking change gets a new path major.
+
+## Unreleased
+
+Added Agents as users (OpenCanvas Workspace). Accounts for your bots, made on the command line or with the admin API: someone asks, the agent makes the page and shares it with them. While it works for a person it reaches only what both may open. Added API operations for the same: updateDatabase , updateBoard , readSheets , writeSheet , setPage , resolveComment . Added Connect your own AI app with a token (OpenCanvas Workspace). Make one under You › AI apps , with admin ai-token create or /api/ws/me/ai-tokens , and paste its configuration into the app; no sign-in screen. It can be read only, it expires, and WS_AI_TOKENS=off turns this off. Changed Signed callbacks without a callback token no longer send an empty Authorization: Bearer header.
 
 ## 0.4.1 (2026-11-28)
 
@@ -8793,14 +8933,14 @@ Added Block schema validation (MOD-01) in oc-model on .ocanvas read, REST patch,
 
 ## 0.1.0-alpha.1 (2026-11-23)
 
-Added Host integration: HS256, RS256, EdDSA and JWKS launch tokens; signed callbacks; the live role API; host members and revocation; the <open-canvas> embed SDK and postMessage API; access expiry warning and quiet renewal (ADR-036). Added WOPI client mode: discovery, CheckFileInfo, GetFile, PutFile, PUT_RELATIVE conflict copies, assets and mentions, and a reference WOPI host. Added AI assistant and MCP endpoint (experimental, disabled by default): server-side model providers (Claude Platform, OpenAI-compatible servers), plan → approve → act → review → undo runs, suggestions, limits, quotas and audit; MCP at POST /mcp/{hostId} with host-issued tokens (ADR-031 to ADR-035). Fixed Saves kept using a revoked editor's token after a role change (docs/23 PERM-05). Security Callback and outbox tokens sealed at rest with AES-256-GCM under OC_KEK ; the server refuses to start without OC_KEK outside development. Last changed 2026-12-28 .
+Added Host integration: HS256, RS256, EdDSA and JWKS launch tokens; signed callbacks; the live role API; host members and revocation; the <open-canvas> embed SDK and postMessage API; access expiry warning and quiet renewal (ADR-036). Added WOPI client mode: discovery, CheckFileInfo, GetFile, PutFile, PUT_RELATIVE conflict copies, assets and mentions, and a reference WOPI host. Added AI assistant and MCP endpoint (experimental, disabled by default): server-side model providers (Claude Platform, OpenAI-compatible servers), plan → approve → act → review → undo runs, suggestions, limits, quotas and audit; MCP at POST /mcp/{hostId} with host-issued tokens (ADR-031 to ADR-035). Fixed Saves kept using a revoked editor's token after a role change (docs/23 PERM-05). Security Callback and outbox tokens sealed at rest with AES-256-GCM under OC_KEK ; the server refuses to start without OC_KEK outside development. Last changed 2026-12-30 .
 
 
 # API reference: Canvas
 
 URL: https://canvas.casualoffice.org/api/reference/canvas.html
 
-Read a whole canvas as JSON blocks, Markdown or a heading outline.
+Read a whole canvas as JSON blocks, Markdown or a heading outline, and set its title, icon and colour.
 
 ## Read a canvas as JSON blocks, Markdown or an outline
 
@@ -8891,6 +9031,39 @@ Example:
 curl -s "https://canvas.example.com/api/v1/files/doc_1?format=json" \
   -H "X-OpenCanvas-Host: acme" \
   -H "X-OpenCanvas-Key: $OC_API_KEY"
+
+## Set the title, icon and colour
+
+PATCH /api/v1/files/{fileId}/page (operationId setPage, scope canvas:write)
+
+Sets the page's title, icon (a Lucide icon name), colour (`tone`) or other names (`aliases`). Give at least one.
+
+Parameters:
+- fileId (path, string, required): The host's file id
+- Idempotency-Key (header, string): 1-255 visible ASCII characters, scoped to the caller. A repeat of the same request within 24 h answers the stored result (Idempotency-Replayed: true); another request with the same key is 422 IDEMPOTENCY_KEY_REUSED; a duplicate while the first runs is 409 IDEMPOTENCY_IN_PROGRESS. Failed requests are not stored.
+
+Request body (application/json), example:
+{
+  "title": "Launch plan",
+  "icon": "rocket",
+  "tone": "blue"
+}
+
+Response 200 (application/json), example:
+{
+  "title": "Launch plan",
+  "icon": "rocket",
+  "tone": "blue"
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), TOKEN_INVALID (401), TOKEN_EXPIRED (401), SCOPE_REQUIRED (403), ROLE_FORBIDDEN (403), FILES_REQUIRED (403), RATE_LIMITED (429), UNAVAILABLE (503), INTERNAL (500), IDEMPOTENCY_KEY_INVALID (400), IDEMPOTENCY_KEY_REUSED (422), IDEMPOTENCY_IN_PROGRESS (409), BODY_TOO_LARGE (413), BAD_INPUT (400), NOT_FOUND (404), HOST_UNAVAILABLE (502)
+
+Example:
+curl -s -X PATCH "https://canvas.example.com/api/v1/files/doc_1/page" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Launch plan", "icon": "rocket", "tone": "blue"}'
 
 
 # API reference: Blocks
@@ -9169,7 +9342,7 @@ curl -s "https://canvas.example.com/api/v1/files/doc_1/references" \
 
 URL: https://canvas.casualoffice.org/api/reference/databases.html
 
-Describe databases, query rows with filters and sorts, create databases and fields, and create or update rows.
+Describe databases, query rows with filters and sorts, create databases and fields, create or update rows, and change fields, formulas and views.
 
 ## List databases with fields, row counts and views
 
@@ -9392,6 +9565,81 @@ curl -s "https://canvas.example.com/api/v1/files/doc_1/databases/db_01m87jv4sc2t
   -H "X-OpenCanvas-Host: acme" \
   -H "X-OpenCanvas-Key: $OC_API_KEY"
 
+## Change a database
+
+PATCH /api/v1/files/{fileId}/databases/{dbId} (operationId updateDatabase, scope canvas:write)
+
+Changes everything about a database but its cells, all or none: `set` (name, icon, tone, view), `addField`, `updateField` (name, type, options, description, formula, relation, rollup), `deleteField`, `moveField`, `deleteRows`, `moveRow`, `setNote` and `setView` (sorts, filters, grouping, hidden fields). Fields are named by id or name. Deleting a field, or more than 50 rows, needs `confirm: true`.
+
+Parameters:
+- fileId (path, string, required): The host's file id
+- dbId (path, string, required): Database id
+- Idempotency-Key (header, string): 1-255 visible ASCII characters, scoped to the caller. A repeat of the same request within 24 h answers the stored result (Idempotency-Replayed: true); another request with the same key is 422 IDEMPOTENCY_KEY_REUSED; a duplicate while the first runs is 409 IDEMPOTENCY_IN_PROGRESS. Failed requests are not stored.
+
+Request body (application/json), example:
+{
+  "ops": [
+    {
+      "op": "updateField",
+      "field": "Status",
+      "options": [
+        "Todo",
+        "Done"
+      ]
+    },
+    {
+      "op": "setView",
+      "view": "board",
+      "prefs": {
+        "group": "Status"
+      },
+      "show": true
+    }
+  ]
+}
+
+Response 200 (application/json), example:
+{
+  "dbId": "db_01m87jv4sc2twxjhzzxzh7mene",
+  "applied": 2,
+  "fieldIds": [],
+  "fields": [
+    {
+      "id": "f_01m87jv4shsxrhbw3cyfhpgz91",
+      "name": "Status",
+      "type": "status"
+    }
+  ]
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), TOKEN_INVALID (401), TOKEN_EXPIRED (401), SCOPE_REQUIRED (403), ROLE_FORBIDDEN (403), FILES_REQUIRED (403), RATE_LIMITED (429), UNAVAILABLE (503), INTERNAL (500), IDEMPOTENCY_KEY_INVALID (400), IDEMPOTENCY_KEY_REUSED (422), IDEMPOTENCY_IN_PROGRESS (409), BODY_TOO_LARGE (413), BAD_INPUT (400), NOT_FOUND (404), HOST_UNAVAILABLE (502), CONFIRMATION_REQUIRED (409)
+
+Example:
+curl -s -X PATCH "https://canvas.example.com/api/v1/files/doc_1/databases/db_01m87jv4sc2twxjhzzxzh7mene" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "ops": [
+      {
+        "op": "updateField",
+        "field": "Status",
+        "options": [
+          "Todo",
+          "Done"
+        ]
+      },
+      {
+        "op": "setView",
+        "view": "board",
+        "prefs": {
+          "group": "Status"
+        },
+        "show": true
+      }
+    ]
+  }'
+
 ## Query rows
 
 GET /api/v1/files/{fileId}/databases/{dbId}/rows (operationId queryRows, scope canvas:read)
@@ -9534,7 +9782,7 @@ curl -s -X POST "https://canvas.example.com/api/v1/files/doc_1/databases/db_01m8
 
 URL: https://canvas.casualoffice.org/api/reference/boards.html
 
-Read a board's shapes and add shapes to a board.
+Read a board's shapes, add shapes to a board, and change, move or delete them.
 
 ## Create a board block with shapes
 
@@ -9749,12 +9997,198 @@ curl -s -X POST "https://canvas.example.com/api/v1/files/doc_1/boards/bd_01m87jv
     "layout": "flow"
   }'
 
+## Change a board
+
+PATCH /api/v1/files/{fileId}/boards/{boardId} (operationId updateBoard, scope canvas:write)
+
+Changes shapes of a board, all or none: `update` {id, set} with stored shape keys (`null` removes one), `move` {ids, dx, dy}, `delete` {ids}, `order` {ids, to: front or back} and `set` {name}. Deleting more than 20 shapes needs `confirm: true`.
+
+Parameters:
+- fileId (path, string, required): The host's file id
+- boardId (path, string, required): Board id
+- Idempotency-Key (header, string): 1-255 visible ASCII characters, scoped to the caller. A repeat of the same request within 24 h answers the stored result (Idempotency-Replayed: true); another request with the same key is 422 IDEMPOTENCY_KEY_REUSED; a duplicate while the first runs is 409 IDEMPOTENCY_IN_PROGRESS. Failed requests are not stored.
+
+Request body (application/json), example:
+{
+  "ops": [
+    {
+      "op": "update",
+      "id": "s_01m87jv4t1k2m3n4p5q6r7s8t9",
+      "set": {
+        "text": "Ship",
+        "fill": "green"
+      }
+    }
+  ]
+}
+
+Response 200 (application/json), example:
+{
+  "boardId": "bd_01m87jv4t0h5kq8r2x9w3c4d5e",
+  "applied": 1,
+  "shapes": 3
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), TOKEN_INVALID (401), TOKEN_EXPIRED (401), SCOPE_REQUIRED (403), ROLE_FORBIDDEN (403), FILES_REQUIRED (403), RATE_LIMITED (429), UNAVAILABLE (503), INTERNAL (500), IDEMPOTENCY_KEY_INVALID (400), IDEMPOTENCY_KEY_REUSED (422), IDEMPOTENCY_IN_PROGRESS (409), BODY_TOO_LARGE (413), BAD_INPUT (400), NOT_FOUND (404), HOST_UNAVAILABLE (502), CONFIRMATION_REQUIRED (409)
+
+Example:
+curl -s -X PATCH "https://canvas.example.com/api/v1/files/doc_1/boards/bd_01m87jv4t0h5kq8r2x9w3c4d5e" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "ops": [
+      {
+        "op": "update",
+        "id": "s_01m87jv4t1k2m3n4p5q6r7s8t9",
+        "set": {
+          "text": "Ship",
+          "fill": "green"
+        }
+      }
+    ]
+  }'
+
+
+# API reference: Spreadsheets
+
+URL: https://canvas.casualoffice.org/api/reference/sheets.html
+
+Read the values and formulas of a spreadsheet block, make one, and change cells, formats, rows and columns.
+
+## Create or change a spreadsheet
+
+POST /api/v1/files/{fileId}/sheets (operationId writeSheet, scope canvas:write)
+
+Makes a spreadsheet block when there is no `sheetId`, then applies `ops` in order, all or none: `set` {at, values} (values may be formulas), `format` {range, style}, `insertRows`, `insertCols`, `deleteRows`, `deleteCols`, `sort`, `merge`, `unmerge`, `filter`, `layout`, `addSheet`, `renameSheet`, `moveSheet` and `deleteSheet` (needs `confirm: true`). Addresses are A1; at most 10,000 cells a call. `errors` lists cells that show an error.
+
+Parameters:
+- fileId (path, string, required): The host's file id
+- Idempotency-Key (header, string): 1-255 visible ASCII characters, scoped to the caller. A repeat of the same request within 24 h answers the stored result (Idempotency-Replayed: true); another request with the same key is 422 IDEMPOTENCY_KEY_REUSED; a duplicate while the first runs is 409 IDEMPOTENCY_IN_PROGRESS. Failed requests are not stored.
+
+Request body (application/json), example:
+{
+  "name": "Budget",
+  "ops": [
+    {
+      "op": "set",
+      "at": "A1",
+      "values": [
+        [
+          "Rent",
+          1200
+        ],
+        [
+          "Food",
+          300
+        ],
+        [
+          "Total",
+          "=SUM(B1:B2)"
+        ]
+      ]
+    }
+  ]
+}
+
+Response 200 (application/json), example:
+{
+  "sheetId": "sh_01m87jv4t0h5kq8r2x9w3c4d5e",
+  "blockId": "b_01m87jv4t0h5kq8r2x9w3c4d5f",
+  "sheets": [
+    "Budget"
+  ],
+  "applied": 1,
+  "errors": []
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), TOKEN_INVALID (401), TOKEN_EXPIRED (401), SCOPE_REQUIRED (403), ROLE_FORBIDDEN (403), FILES_REQUIRED (403), RATE_LIMITED (429), UNAVAILABLE (503), INTERNAL (500), IDEMPOTENCY_KEY_INVALID (400), IDEMPOTENCY_KEY_REUSED (422), IDEMPOTENCY_IN_PROGRESS (409), BODY_TOO_LARGE (413), BAD_INPUT (400), NOT_FOUND (404), HOST_UNAVAILABLE (502), CONFIRMATION_REQUIRED (409)
+
+Example:
+curl -s -X POST "https://canvas.example.com/api/v1/files/doc_1/sheets" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Budget",
+    "ops": [
+      {
+        "op": "set",
+        "at": "A1",
+        "values": [
+          [
+            "Rent",
+            1200
+          ],
+          [
+            "Food",
+            300
+          ],
+          [
+            "Total",
+            "=SUM(B1:B2)"
+          ]
+        ]
+      }
+    ]
+  }'
+
+## Read spreadsheets
+
+GET /api/v1/files/{fileId}/sheets (operationId readSheets, scope canvas:read)
+
+The spreadsheets of a file, or with `sheetId` the computed values and the formulas of a range (the used part by default). At most 5,000 cells; `next` is the range to go on with.
+
+Parameters:
+- fileId (path, string, required): The host's file id
+- sheetId (query, string): Spreadsheet id
+- sheet (query, string): A sheet by name or id; the first by default
+- range (query, string): A1 range
+
+Response 200 (application/json), example:
+{
+  "sheetId": "sh_01m87jv4t0h5kq8r2x9w3c4d5e",
+  "sheets": [
+    {
+      "id": "q7w2k9",
+      "name": "Budget",
+      "used": "A1:B3"
+    }
+  ],
+  "sheet": "Budget",
+  "range": "A1:B3",
+  "values": [
+    [
+      "Rent",
+      "1200"
+    ],
+    [
+      "Food",
+      "300"
+    ],
+    [
+      "Total",
+      "1500"
+    ]
+  ],
+  "formulas": {
+    "B3": "=SUM(B1:B2)"
+  }
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), TOKEN_INVALID (401), TOKEN_EXPIRED (401), SCOPE_REQUIRED (403), ROLE_FORBIDDEN (403), FILES_REQUIRED (403), RATE_LIMITED (429), UNAVAILABLE (503), INTERNAL (500), NOT_FOUND (404), BAD_INPUT (400)
+
+Example:
+curl -s "https://canvas.example.com/api/v1/files/doc_1/sheets?sheetId=sh_01m87jv4t0h5kq8r2x9w3c4d5e&sheet=Budget&range=A1:B3" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY"
+
 
 # API reference: Comments
 
 URL: https://canvas.casualoffice.org/api/reference/comments.html
 
-List comment threads, start a thread on a block or reply to one.
+List comment threads, start a thread on a block, reply to one or resolve it.
 
 ## List comment threads
 
@@ -9831,6 +10265,37 @@ curl -s -X POST "https://canvas.example.com/api/v1/files/doc_1/comments" \
     "text": "Is Friday still right?",
     "blockId": "b_01m87jv4rtkdxymn93jwtx35sk"
   }'
+
+## Resolve or reopen a thread
+
+PATCH /api/v1/files/{fileId}/comments/{threadId} (operationId resolveComment, scope canvas:comment)
+
+Resolves a comment thread, or opens it again with `resolved: false`.
+
+Parameters:
+- fileId (path, string, required): The host's file id
+- threadId (path, string, required): Comment thread id
+- Idempotency-Key (header, string): 1-255 visible ASCII characters, scoped to the caller. A repeat of the same request within 24 h answers the stored result (Idempotency-Replayed: true); another request with the same key is 422 IDEMPOTENCY_KEY_REUSED; a duplicate while the first runs is 409 IDEMPOTENCY_IN_PROGRESS. Failed requests are not stored.
+
+Request body (application/json), example:
+{
+  "resolved": true
+}
+
+Response 200 (application/json), example:
+{
+  "threadId": "t_01m87jv4t0h5kq8r2x9w3c4d5e",
+  "resolved": true
+}
+
+Errors: API_OFF (404), UNAUTHENTICATED (401), TOKEN_INVALID (401), TOKEN_EXPIRED (401), SCOPE_REQUIRED (403), ROLE_FORBIDDEN (403), FILES_REQUIRED (403), RATE_LIMITED (429), UNAVAILABLE (503), INTERNAL (500), IDEMPOTENCY_KEY_INVALID (400), IDEMPOTENCY_KEY_REUSED (422), IDEMPOTENCY_IN_PROGRESS (409), BODY_TOO_LARGE (413), BAD_INPUT (400), BLOCK_NOT_FOUND (404), NOT_FOUND (404), HOST_UNAVAILABLE (502)
+
+Example:
+curl -s -X PATCH "https://canvas.example.com/api/v1/files/doc_1/comments/t_01m87jv4t0h5kq8r2x9w3c4d5e" \
+  -H "X-OpenCanvas-Host: acme" \
+  -H "X-OpenCanvas-Key: $OC_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"resolved": true}'
 
 
 # API reference: Members

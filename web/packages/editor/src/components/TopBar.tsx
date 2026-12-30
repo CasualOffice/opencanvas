@@ -75,6 +75,7 @@ export interface TopBarProps {
   onShortcuts(): void;
   /** Shown only when the assistant is on for this person (docs/24 §10.2). */
   onAssistant?: () => void;
+  aiName: string;
   /** SRCH-01: "Find in canvas ⌘F". */
   onFind?: () => void;
   /** SRCH-04: "Search all canvases ⌘⇧F"; absent (hidden, not disabled) without the host's callback (frame 2e). */
@@ -144,8 +145,8 @@ export function TopBar(props: TopBarProps) {
             <button
               key={p.id}
               className="av ai-av"
-              title={`Assistant, working for ${p.agent.forName?.split(" ")[0] ?? "someone here"}`}
-              aria-label={`Assistant, working for ${p.agent.forName ?? "someone here"}. Show where`}
+              title={`${p.name}, working for ${p.agent.forName?.split(" ")[0] ?? "someone here"}`}
+              aria-label={`${p.name}, working for ${p.agent.forName ?? "someone here"}. Show where`}
               onClick={() => props.onFollow(p)}
             >
               <Ic name="sparkles" size={14} />
@@ -201,13 +202,13 @@ export function TopBar(props: TopBarProps) {
       </div>
       {props.onAssistant ? (
         compact ? (
-          <button className="ib" disabled={away} onClick={props.onAssistant} title={away ? "Assistant · needs a connection" : "Assistant"} aria-label={away ? "Assistant, needs a connection" : "Assistant"} aria-keyshortcuts={isMac ? "Meta+J" : "Control+J"}>
+          <button className="ib" disabled={away} onClick={props.onAssistant} title={away ? `${props.aiName} · needs a connection` : props.aiName} aria-label={away ? `${props.aiName}, needs a connection` : props.aiName} aria-keyshortcuts={isMac ? "Meta+J" : "Control+J"}>
             <Ic name="sparkles" style={{ color: "var(--ai)" }} />
           </button>
         ) : (
           <button className="btn out ai-hbtn" disabled={away} onClick={props.onAssistant} title={away ? "Needs a connection" : `Ask about this canvas (${isMac ? "⌘J" : "Ctrl+J"})`} aria-keyshortcuts={isMac ? "Meta+J" : "Control+J"}>
             <Ic name="sparkles" style={{ color: "var(--ai)" }} />
-            Assistant
+            {props.aiName}
           </button>
         )
       ) : null}

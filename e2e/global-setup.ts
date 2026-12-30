@@ -145,7 +145,8 @@ ${ai}`;
   fs.writeFileSync(
     hosts,
     entry("sample", "Sample host", HOST, "copy", [SDK_HOST], AI_HOST + BLOCKS_HOST + SEARCH_HOST) +
-      entry("sample-reload", "Reload host", HOST_RELOAD, "reload") +
+      // AP-10 (spec zq): people's own AI over MCP, without the built-in assistant.
+      entry("sample-reload", "Reload host", HOST_RELOAD, "reload", [], "\n[host.ai]\nmcp = true\nname = \"Nova\"\n") +
       // EDP-01 (spec zc): the meeting editor profile.
       entry("sample-meeting", "Meeting host", HOST_MEETING, "copy", [], '\n[host.editor]\nprofile = "meeting"\n') +
       // OFF-01..07 (spec zf): offline copies, a short grant for the expiry case.

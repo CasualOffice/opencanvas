@@ -103,14 +103,17 @@ export function Modal({
   children,
   footer,
   wide,
+  sticky,
   onSubmit,
 }: {
   title: string;
   sub?: ReactNode;
   onClose: () => void;
-  children: ReactNode;
+  children?: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** A click on the backdrop does not close it: for something shown only once. */
+  sticky?: boolean;
   onSubmit?: () => void;
 }) {
   const [id] = useState(() => `dlg-${++modalSeq}`);
@@ -152,12 +155,12 @@ export function Modal({
   }, []);
   const body = (
     <>
-      <div className="dlg-b">{children}</div>
+      {children && <div className="dlg-b">{children}</div>}
       {footer && <div className="dlg-f">{footer}</div>}
     </>
   );
   return (
-    <div className="mask app-mask" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="mask app-mask" onMouseDown={(e) => !sticky && e.target === e.currentTarget && onClose()}>
       <div className={`dlg ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={id} ref={ref}>
         <div className="dlg-h">
           <div style={{ flex: 1, minWidth: 0 }}>

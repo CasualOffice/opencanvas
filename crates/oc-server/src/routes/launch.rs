@@ -606,6 +606,9 @@ pub async fn session_info(
         // may still answer 501 to `POST /files`, and the editor then hides it for the session).
         "live": crate::live::session_json(&host, &grant),
     });
+    if let Some(name) = host_ai.name() {
+        body["ai"]["name"] = name.into();
+    }
     if let (Some(b), Some(h)) = (body.as_object_mut(), history.as_object()) {
         b.extend(h.clone());
     }

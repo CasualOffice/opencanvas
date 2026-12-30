@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 CasualOffice
 
-// Search and ⌘K (6a), Trash (7a), the inbox, members and teams (8a), settings (9a) and the
-// person's own page.
+// Search and ⌘K (6a), Trash (7a), the inbox, members and teams (8a) and settings (9a).
+// The person's own pages are in account.tsx.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -10,8 +10,7 @@ import {
   UserPlus, Users,
 } from "lucide-react";
 import { ago, api, DEMO, TYPES } from "./api";
-import { addPasskey, deviceName, passkeysSupported } from "./passkey";
-import { go, link, onLink, signOutTo } from "./router";
+import { go, link, onLink } from "./router";
 import { useApp } from "./shell";
 import { Avatar, Empty, Modal, TypeTile, useDialogs, useMenu, useToast } from "./ui";
 
@@ -1110,142 +1109,6 @@ export function SettingsPage() {
             </>
           )}
         </div>
-      </div>
-    </>
-  );
-}
-
-export function MePage() {
-  const { me, reload } = useApp();
-  const toast = useToast();
-  const [name, setName] = useState(me.name);
-  const [pw, setPw] = useState({ current: "", password: "" });
-  const [keys, setKeys] = useState<{ id: string; name: string; createdAt: number; lastUsedAt: number | null }[]>([]);
-  const loadKeys = useCallback(() => api.get<{ passkeys: typeof keys }>("/passkeys").then((r) => setKeys(r.passkeys), () => {}), []);
-  useEffect(() => {
-    loadKeys();
-  }, [loadKeys]);
-  const add = async () => {
-    try {
-      await addPasskey(deviceName());
-      await loadKeys();
-      toast("Passkey added");
-    } catch (e) {
-      if ((e as Error).name !== "NotAllowedError") toast((e as Error).message);
-    }
-  };
-  const save = async () => {
-    try {
-      await api.patch("/me", { name });
-      await reload();
-      toast(DEMO ? "Demo: not saved" : "Saved");
-    } catch (e) {
-      toast((e as Error).message);
-    }
-  };
-  const change = async () => {
-    try {
-      await api.post("/me/password", pw);
-      setPw({ current: "", password: "" });
-      toast("Password changed. Other devices were signed out.");
-    } catch (e) {
-      toast((e as Error).message);
-    }
-  };
-  return (
-    <>
-      <div className="mn-t">
-        <span className="crumbs">
-          <span className="cname">You</span>
-        </span>
-      </div>
-      <div className="mn-b" style={{ maxWidth: "40rem" }}>
-        <div className="mn-h">
-          <Avatar name={me.name} color={me.color} />
-          <h2>{me.name}</h2>
-          <span className="hint">{me.email}</span>
-        </div>
-        <div className="sec">
-          <div className="sec-r">
-            <span className="m">
-              <b>Name</b>
-              <small>Shown to people you work with.</small>
-            </span>
-            <div className="inp">
-              <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" />
-            </div>
-            <button className="btn sec" onClick={save}>
-              Save
-            </button>
-          </div>
-        </div>
-        <div className="sec">
-          <div className="sec-h">
-            Passkeys
-            <span className="sp" />
-            {passkeysSupported() && (
-              <button className="btn sec" onClick={add}>
-                Add a passkey
-              </button>
-            )}
-          </div>
-          {keys.length ? (
-            keys.map((k) => (
-              <div className="sec-r" key={k.id}>
-                <span className="m">
-                  <b>{k.name}</b>
-                  <small>
-                    Added {ago(k.createdAt)}
-                    {k.lastUsedAt ? ` · last used ${ago(k.lastUsedAt)}` : ""}
-                  </small>
-                </span>
-                <button className="btn" onClick={() => api.del(`/passkeys/${encodeURIComponent(k.id)}`).then(loadKeys, (e) => toast((e as Error).message))}>
-                  Remove
-                </button>
-              </div>
-            ))
-          ) : (
-            <div className="sec-r">
-              <span className="m">
-                <small>Sign in with Touch ID, Windows Hello, your phone or a security key instead of a password.</small>
-              </span>
-            </div>
-          )}
-        </div>
-        <div className="sec">
-          <div className="sec-h">Password</div>
-          <div className="sec-r">
-            <div className="inp">
-              <input type="password" placeholder="Current password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} aria-label="Current password" autoComplete="current-password" />
-            </div>
-            <div className="inp">
-              <input type="password" placeholder="New password" value={pw.password} onChange={(e) => setPw({ ...pw, password: e.target.value })} aria-label="New password" autoComplete="new-password" />
-            </div>
-            <button className="btn sec" onClick={change} disabled={!pw.password}>
-              Change
-            </button>
-          </div>
-        </div>
-        <div className="sec">
-          <div className="sec-r">
-            <span className="m">
-              <b>Other sessions</b>
-              <small>Sign out everywhere except here.</small>
-            </span>
-            <button className="btn sec" onClick={() => api.del<{ signedOut: number }>("/auth/sessions/others").then((r) => toast(`Signed out ${r.signedOut} other session${r.signedOut === 1 ? "" : "s"}`))}>
-              Sign out others
-            </button>
-          </div>
-        </div>
-        <button
-          className="btn dan"
-          onClick={async () => {
-            await api.post("/auth/logout");
-            signOutTo();
-          }}
-        >
-          Sign out
-        </button>
       </div>
     </>
   );

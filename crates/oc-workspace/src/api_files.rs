@@ -616,11 +616,11 @@ async fn launch(State(ws): State<Ws>, me: Me, Path(cid): Path<String>) -> ApiRes
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ShareBody {
-    principal_kind: String,
-    principal_id: String,
+pub(crate) struct ShareBody {
+    pub principal_kind: String,
+    pub principal_id: String,
     /// full | edit | comment | view, or null to remove.
-    role: Option<String>,
+    pub role: Option<String>,
 }
 
 async fn describe(ws: &Ws, grants: &[(Principal, Role)]) -> ApiResult<Vec<Value>> {
@@ -728,7 +728,7 @@ async fn principal_exists(ws: &Ws, kind: &str, pid: &str) -> ApiResult<bool> {
         > 0)
 }
 
-async fn set_share(
+pub(crate) async fn set_share(
     ws: &Ws,
     by: &Me,
     object_kind: &str,
@@ -759,10 +759,11 @@ async fn set_share(
             .execute(&ws.db.pool)
             .await?;
         if b.principal_kind == "user" {
-            let _ = sqlx::query("INSERT INTO notifications (id, user_id, kind, canvas_id, excerpt, at) VALUES (?, ?, 'share', ?, '', ?)")
+            let _ = sqlx::query("INSERT INTO notifications (id, user_id, kind, canvas_id, by_user, excerpt, at) VALUES (?, ?, 'share', ?, ?, '', ?)")
                 .bind(id("n_"))
                 .bind(&b.principal_id)
                 .bind((object_kind == "canvas").then_some(object_id))
+                .bind(&by.id)
                 .bind(now_ms())
                 .execute(&ws.db.pool)
                 .await;
@@ -789,7 +790,7 @@ async fn share_notice(ws: &Ws, by: &Me, kind: &str, object: &str, user: &str, ro
         .ok()
         .flatten();
     let to: Option<String> =
-        sqlx::query_scalar("SELECT email FROM users WHERE id = ? AND status = 'active'")
+        sqlx::query_scalar("SELECT email FROM users WHERE id = ? AND status = 'active' AND id NOT IN (SELECT user_id FROM agents)")
             .bind(user)
             .fetch_optional(&ws.db.pool)
             .await

@@ -15,10 +15,10 @@ import {
   PenLine, ShieldCheck, Sparkles, Square, TriangleAlert, Undo2, type LucideIcon,
 } from "lucide-react";
 import { aiOpenHandled, aiOpenStore, aiStore, aiUiStore, type AiMode } from "../lib/assistant";
-import { useStore } from "../lib/store";
+import { toast, useStore } from "../lib/store";
 import { isMac } from "../lib/keys";
 import { actionsFor, barKey, initialRun, newRunId, placeholderFor, reduce, type Action, type Mode, type PlanStep, type Selection } from "./model";
-import { acceptSuggestion, readSuggestions, rejectSuggestion, suggestionsRoot, type Suggestion } from "./suggestions";
+import { acceptNotice, acceptSuggestion, readSuggestions, rejectSuggestion, suggestionsRoot, type Suggestion } from "./suggestions";
 import { assistantPlugin, decoKey, type DecoModel } from "./deco";
 import type { Transport } from "./transport";
 import "./assistant.css";
@@ -87,6 +87,8 @@ function allBlockIds(editor: Editor): Set<string> {
 }
 
 export interface AssistantProps {
+  /** What AI is called here (`[host.ai] name`). */
+  name: string;
   editor: Editor;
   doc: Y.Doc;
   awareness: Awareness;
@@ -96,7 +98,7 @@ export interface AssistantProps {
   hostName: string;
 }
 
-export default function Assistant({ editor, doc, awareness, transport, role, compact, hostName }: AssistantProps) {
+export default function Assistant({ editor, doc, awareness, transport, role, compact, hostName, name }: AssistantProps) {
   const flag = useStore(aiStore);
   const [run, dispatch] = useReducer(reduce, initialRun);
   const [cap, setCap] = useState<Captured | null>(null);
@@ -127,10 +129,13 @@ export default function Assistant({ editor, doc, awareness, transport, role, com
     d.contentEditable = "false";
     return d;
   }, []);
-  const accept = useCallback((id: string) => {
-    const s = readSuggestions(doc).find((x) => x.id === id);
-    if (s && role === "edit") acceptSuggestion(editor, doc, s);
+  const acceptIds = useCallback((ids: string[]) => {
+    if (role !== "edit") return;
+    const todo = readSuggestions(doc).filter((s) => ids.includes(s.id) && s.status === "pending");
+    const notice = acceptNotice(todo.map((s) => acceptSuggestion(editor, doc, s)));
+    if (notice) toast(notice);
   }, [editor, doc, role]);
+  const accept = useCallback((id: string) => acceptIds([id]), [acceptIds]);
   const reject = useCallback((id: string) => role === "edit" && rejectSuggestion(doc, id), [doc, role]);
   const mine = run.runId ? `ai:${run.runId}` : null;
   const pending = suggs.filter((s) => s.status === "pending" && s.origin === mine);
@@ -140,9 +145,9 @@ export default function Assistant({ editor, doc, awareness, transport, role, com
   const model: DecoModel = {
     sel: (run.phase === "bar" || run.phase === "waiting" || run.phase === "plan") && cap?.range ? cap.range : null,
     slotAt: showSlot && cap ? cap.slotAt : null,
-    agent: agent ? { blockId: agent.blockId, label: created.includes(agent.blockId) ? `Assistant · ${stepLabel}` : "Assistant" } : null,
+    agent: agent ? { blockId: agent.blockId, label: created.includes(agent.blockId) ? `${name} · ${stepLabel}` : name } : null,
     created: run.phase === "acting" || run.phase === "review" ? created : [],
-    newTag: run.phase === "review",
+    newTag: run.phase === "review" ? name : null,
     suggestions: suggs,
     focus: run.phase === "review" && cur >= 0 ? pending[cur].id : null,
     canAccept: role === "edit",
@@ -188,7 +193,7 @@ export default function Assistant({ editor, doc, awareness, transport, role, com
       awareness.getStates().forEach((st) => {
         const u = st.user as { id?: unknown } | undefined;
         const c = st.cursor as { blockId?: unknown } | undefined;
-        if (st.agent !== true || typeof u?.id !== "string" || typeof c?.blockId !== "string") return;
+        if (typeof u?.id !== "string" || !u.id.startsWith("ai:") || typeof c?.blockId !== "string") return;
         const runId = u.id.replace(/^ai:/, "");
         if (!hit || runId === runRef.current.runId) hit = { blockId: c.blockId, runId };
       });
@@ -279,9 +284,7 @@ export default function Assistant({ editor, doc, awareness, transport, role, com
     else if (r.run === "action" && actions[r.active]) choose(actions[r.active]);
   };
 
-  const acceptAll = () => {
-    for (const s of pending) acceptSuggestion(editor, doc, s);
-  };
+  const acceptAll = () => acceptIds(pending.map((s) => s.id));
   const undoRun = () => run.runId && transport.undo(run.runId);
   const finish = () => {
     dispatch({ e: "finish" });
@@ -440,7 +443,7 @@ export default function Assistant({ editor, doc, awareness, transport, role, com
       <div className="ai-card ai-planc" role="dialog" aria-label="The assistant's answer">
         <div className="ai-ph">
           <I c={Sparkles} style={{ color: "var(--ai)" }} />
-          <strong className="grow">Assistant</strong>
+          <strong className="grow">{name}</strong>
           {transport.demo ? <span className="ai-sub">Demo: a scripted run, no AI server</span> : null}
         </div>
         <p className="ai-answer">{run.summary}</p>
@@ -457,7 +460,7 @@ export default function Assistant({ editor, doc, awareness, transport, role, com
   const sheet = sheetOpen ? (
     <div className="ai-ui ai-phone">
       <div className="ai-backdrop" aria-hidden="true" onClick={() => close(false)} />
-      <section className="ai-sheet" role="dialog" aria-modal="true" aria-label="Assistant" onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), close(false))}>
+      <section className="ai-sheet" role="dialog" aria-modal="true" aria-label={name} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), close(false))}>
         <div className="ai-grab" aria-hidden="true" />
         {run.phase === "bar" && cap ? (
           <>
@@ -525,7 +528,7 @@ export default function Assistant({ editor, doc, awareness, transport, role, com
           </div>
         ) : (
           <div className="ai-pplan">
-            <strong>Assistant</strong>
+            <strong>{name}</strong>
             <p className="ai-answer">{run.summary}</p>
             <div className="ai-prun">
               <button className="ai-b out grow" ref={answerBtn} onClick={() => close(false)}>

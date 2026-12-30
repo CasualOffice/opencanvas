@@ -656,6 +656,7 @@ pub async fn make_live(
         user: g.clone(),
         origin: origin.to_string(),
         mode_default: WriteMode::Direct,
+        agent: None,
     };
     let live_doc = live_document(&source, &blocks, name);
     tools

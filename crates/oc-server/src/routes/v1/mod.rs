@@ -96,6 +96,12 @@ pub fn table() -> Table {
         .op(M::GET, p!("/databases/{dbId}/rows"), query_rows)
         .op(M::POST, p!("/databases/{dbId}/rows:upsert"), upsert_rows)
         .op(M::POST, p!("/databases/{dbId}/fields"), add_field)
+        .op(M::PATCH, p!("/databases/{dbId}"), update_database)
+        .op(M::PATCH, p!("/boards/{boardId}"), update_board)
+        .op(M::GET, p!("/sheets"), read_sheets)
+        .op(M::POST, p!("/sheets"), write_sheet)
+        .op(M::PATCH, p!("/page"), set_page)
+        .op(M::PATCH, p!("/comments/{threadId}"), resolve_comment)
         .op(M::POST, p!("/boards"), create_board)
         .op(M::GET, p!("/boards/{boardId}/shapes"), board_shapes)
         .op(M::POST, p!("/boards/{boardId}/shapes"), add_shapes)
@@ -700,6 +706,82 @@ async fn add_field(
         json!({"dbId": db_id}),
     )
     .await
+}
+
+async fn update_database(
+    State(state): State<SharedState>,
+    Path((file_id, db_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Answer {
+    let id = json!({"dbId": db_id});
+    write_op(state, file_id, headers, body, "updateDatabase", id).await
+}
+
+async fn update_board(
+    State(state): State<SharedState>,
+    Path((file_id, board_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Answer {
+    let id = json!({"boardId": board_id});
+    write_op(state, file_id, headers, body, "updateBoard", id).await
+}
+
+async fn set_page(
+    State(state): State<SharedState>,
+    Path(file_id): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Answer {
+    write_op(state, file_id, headers, body, "setPage", json!({})).await
+}
+
+async fn resolve_comment(
+    State(state): State<SharedState>,
+    Path((file_id, thread_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Answer {
+    let id = json!({"threadId": thread_id});
+    write_op(state, file_id, headers, body, "resolveComment", id).await
+}
+
+async fn write_sheet(
+    State(state): State<SharedState>,
+    Path(file_id): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Answer {
+    write_op(state, file_id, headers, body, "writeSheet", json!({})).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SheetQuery {
+    sheet_id: Option<String>,
+    sheet: Option<String>,
+    range: Option<String>,
+}
+
+async fn read_sheets(
+    State(state): State<SharedState>,
+    Path(file_id): Path<String>,
+    Query(q): Query<SheetQuery>,
+    headers: HeaderMap,
+) -> Answer {
+    let p = caller(&state, &headers).await?;
+    let mut input = json!({});
+    for (k, v) in [
+        ("sheetId", q.sheet_id),
+        ("sheet", q.sheet),
+        ("range", q.range),
+    ] {
+        if let Some(v) = v {
+            input[k] = json!(v);
+        }
+    }
+    Ok(Json(tool(&state, &p, &file_id, "readSheets", input).await?).into_response())
 }
 
 async fn board_shapes(

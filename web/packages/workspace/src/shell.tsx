@@ -5,7 +5,7 @@
 // list, the typed New menu (13a, 13j) and the templates dialog (3b).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bell, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Clock, Folder, FolderPlus, Home, LayoutGrid, LayoutTemplate, List, Lock, LogOut, Menu, MoreHorizontal, PanelLeftClose, Plus, Search, Settings2, Star, Trash2, Upload, User, Users, X } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, CircleCheck, Clock, Folder, FolderPlus, Home, LayoutGrid, LayoutTemplate, List, Lock, LogOut, Menu, MoreHorizontal, PanelLeftClose, Plus, Search, Settings2, Star, Trash2, Upload, User, Users, X } from "lucide-react";
 import { ago, api, typeOf, TYPES, type Card, type FileType, type Me, type Space } from "./api";
 import { go, link, onLink, signOutTo } from "./router";
 import { destinations, useActions } from "./actions";
@@ -404,7 +404,6 @@ export function Sidebar({ path, onNavigate, onCollapse }: { path: string; onNavi
         <div className="org" aria-label="Organisation">
           <span className="ot t-blue">{me.org.name.slice(0, 1).toUpperCase()}</span>
           <b>{me.org.name}</b>
-          <ChevronsUpDown size={14} />
         </div>
         {onCollapse ? (
           <button className="btn ic sb-collapse hide-s" aria-label="Hide the sidebar" title="Hide the sidebar (⌘\\)" onClick={onCollapse}>
@@ -943,7 +942,7 @@ export function Dock({ path }: { path: string }) {
   return (
     <nav className="ph-dock app-dock" aria-label="Main">
       {items.map(([to, label, icon, act]) => (
-        <button key={label} className={path === to ? "on" : ""} aria-label={label === "Inbox" && me.unread ? `Inbox, ${me.unread} unread` : label} onClick={() => (act ? act() : go(to))}>
+        <button key={label} className={path === to || (to === "/me" && path.startsWith("/me/")) ? "on" : ""} aria-label={label === "Inbox" && me.unread ? `Inbox, ${me.unread} unread` : label} onClick={() => (act ? act() : go(to))}>
           {icon}
           {label}
         </button>

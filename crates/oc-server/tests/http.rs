@@ -645,6 +645,18 @@ async fn server_ai_switch_off_overrides_host_ai() {
     }
 }
 
+/// `[host.ai] name` reaches the editor; without one the field is absent ("Assistant").
+#[tokio::test]
+async fn session_carries_the_name_of_the_ai() {
+    let (base, _h) = mock_host().await;
+    let addr = serve_with(&base, |h| {
+        host_ai_all_on(h);
+        h.ai.insert("name".into(), "Nova".into());
+    })
+    .await;
+    assert_eq!(session_ai(&addr, "edit").await["name"], "Nova");
+}
+
 /// The session says whether the assistant shows (docs/15 §2): from `[host.ai]` and the role.
 #[tokio::test]
 async fn session_carries_the_ai_flag_from_host_ai_and_the_role() {

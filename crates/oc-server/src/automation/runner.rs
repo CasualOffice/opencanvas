@@ -105,6 +105,7 @@ fn writer(rule: &str) -> Writer {
         color: "#6b7280".into(),
         origin: origin_of(rule),
         mode_default: crate::ai::tools::WriteMode::Direct,
+        run: None,
     }
 }
 

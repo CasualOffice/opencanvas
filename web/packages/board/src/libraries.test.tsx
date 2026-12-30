@@ -302,6 +302,15 @@ describe("exporters draw library kinds as their base type plus text", () => {
     expect(svg).toBe(readFileSync(FIX + "board-libraries.web.svg", "utf8"));
   });
 
+  it("the server's list of kinds (what AI may draw) is the registry's", () => {
+    const line = (l: (typeof ALL_LIBRARIES)[number], i: (typeof ALL_LIBRARIES)[number]["items"][number]) =>
+      ` ${JSON.stringify(`${l.id}:${i.name}`)}: ${JSON.stringify([i.base, i.look?.w, i.look?.h, i.look?.tone ?? null])}`;
+    const json = `{\n${ALL_LIBRARIES.flatMap((l) => l.items.map((i) => line(l, i))).join(",\n")}\n}\n`;
+    const file = FIX.replace("oc-model/tests/fixtures/", "oc-server/src/ai/tools/shape-kinds.json");
+    if (UPDATE) writeFileSync(file, json);
+    expect(json).toBe(readFileSync(file, "utf8"));
+  });
+
   it("a kind exports exactly as its base type, with its text", () => {
     const board = sampleBoard();
     const plain = { order: board.order, shapes: Object.fromEntries(Object.entries(board.shapes).map(([id, s]) => {

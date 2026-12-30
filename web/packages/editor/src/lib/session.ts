@@ -63,7 +63,7 @@ export interface Session {
   /** Local-only review mode (`#demo`). No server, no host. */
   demo?: boolean;
   /** docs/24 §10: the host's AI flag for this session, when the server sends it. */
-  ai?: { enabled?: boolean; modes?: string[] } | null;
+  ai?: { enabled?: boolean; modes?: string[]; name?: string | null } | null;
   /** docs/23 PERM-07: when the session ends (seconds since the epoch). */
   exp?: number | null;
   /** docs/23 FC-10: what the host lets this person import (empty or absent: no import). */

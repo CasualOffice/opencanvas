@@ -17,6 +17,8 @@ pub struct ToolCtx {
     /// `"ai:<runId>"` or `"mcp:<clientId>"`.
     pub origin: String,
     pub mode_default: WriteMode,
+    /// The MCP client behind the call; `None` for the API, imports and the built-in assistant.
+    pub agent: Option<crate::room::runs::AgentInfo>,
 }
 
 /// Where a write lands: straight into the document or into the `suggestions` root (ADR-033).
@@ -78,6 +80,8 @@ pub enum ToolError {
     Internal(String),
     /// Cluster: the room's owner could not be reached; the caller retries after a moment.
     Unavailable(String),
+    /// A person stopped this agent's run (docs/45 §4.6).
+    Stopped(String),
 }
 
 impl ToolError {
@@ -91,6 +95,7 @@ impl ToolError {
             ToolError::ConfirmationRequired(_) => "CONFIRMATION_REQUIRED",
             ToolError::Internal(_) => "INTERNAL",
             ToolError::Unavailable(_) => "UNAVAILABLE",
+            ToolError::Stopped(_) => "RUN_STOPPED",
         }
     }
 
@@ -102,7 +107,8 @@ impl ToolError {
             | ToolError::NotFound(m)
             | ToolError::ConfirmationRequired(m)
             | ToolError::Internal(m)
-            | ToolError::Unavailable(m) => m.clone(),
+            | ToolError::Unavailable(m)
+            | ToolError::Stopped(m) => m.clone(),
         }
     }
 
@@ -125,6 +131,7 @@ impl ToolError {
             "STALE_BLOCK" => ToolError::Stale(v["fresh"].clone()),
             "CONFIRMATION_REQUIRED" => ToolError::ConfirmationRequired(m),
             "UNAVAILABLE" => ToolError::Unavailable(m),
+            "RUN_STOPPED" => ToolError::Stopped(m),
             _ => ToolError::Internal(m),
         }
     }
@@ -136,12 +143,17 @@ impl std::fmt::Display for ToolError {
     }
 }
 
+mod data;
 mod forward;
+mod guide;
 mod live;
 mod read;
+mod sheet;
 pub mod write;
 
+pub use data::shape_kinds;
 pub use forward::{ToolForward, serve_forward};
-pub use live::{LiveTools, phase1_specs, role_allows};
+pub use guide::{GUIDE, GUIDE_ABOUT, guide, topics as guide_topics};
+pub use live::{CANVAS_OUTLINE, CANVAS_WRITE, LiveTools, RUN_FINISH, phase1_specs, role_allows};
 pub use read::{DATA_NOTICE, rev};
 pub use write::{CONFIRM_BLOCK_DELETES, MAX_IMPORT_ROWS, SUGGESTIONS, suggestions};

@@ -166,6 +166,72 @@ public links off disables every existing one.
 The operator can fix this policy with `WS_PUBLIC_LINKS=off` (or `on`) and
 `WS_PUBLIC_LINK_MAX_ROLE=view`; the setting then shows as "Set by the operator" in the app.
 
+## 6a. Agents that work as users
+
+An agent account is for a bot or service of yours that writes pages for people: someone asks it for
+a report, it makes the page and shares it, and they open it like any other file. It appears as an
+ordinary person in sharing, mentions, comments and versions. It sees nothing until something is
+shared with it, cannot sign in to the web app and can never be an admin.
+
+```sh
+opencanvas-workspace admin agent create --name "Report Agent" --responsible asha@acme.example
+opencanvas-workspace admin agent list
+opencanvas-workspace admin agent key <agent id>                # a second key, to rotate
+opencanvas-workspace admin agent revoke-key <agent id> <key id>
+opencanvas-workspace admin agent pause | resume | remove <agent id>
+```
+
+`create` prints the key **once** and the MCP address. Give both to the agent: any MCP client that can
+send `Authorization: Bearer <key>` works. A running server notices these changes within 5 seconds.
+Removing an agent moves its pages to the responsible person. Admins can do the same over the API:
+`/api/ws/admin/agents` (list, create), `/api/ws/admin/agents/{id}` (pause with `{"paused": true}`, remove) and
+`/api/ws/admin/agents/{id}/keys`.
+
+What the agent does: `agent_inbox` (who mentioned it or shared something with it), `canvas_create`
+with `asker` (that person gets full access and a notification), `canvas_write` for each section,
+`run_finish`, and `canvas_share` for more people.
+
+**What it may read.** While it works for someone, it reaches only what both of them may open. The
+names in its inbox are checked by the server. If people ask it elsewhere, for example in a chat, the
+agent says who asked and OpenCanvas cannot check that, so connect only agents you trust with
+everything shared with them.
+
+## 6b. Connect your own AI app
+
+Your AI app works on canvases as you, with no more access than you have. There is no sign-in screen:
+you make a token and put it in the app's configuration.
+
+Open **You › AI apps** and choose **Connect an app**: name it, choose read only or read and write and when it
+ends, then copy the configuration into the app. The dialog says **Connected** when the app first uses it. The
+same page shows when each app was last used and disconnects it. Operators can do it from the command line:
+
+```sh
+opencanvas-workspace admin ai-token create asha@acme.example --name "Laptop AI" [--read-only] [--days 90]
+opencanvas-workspace admin ai-token list asha@acme.example
+opencanvas-workspace admin ai-token revoke asha@acme.example <token id>
+```
+
+`create` prints the configuration, ready to paste into an app that reads `mcpServers`:
+
+```json
+{"mcpServers": {"opencanvas": {
+  "type": "http",
+  "url": "https://canvas.example.com/mcp/workspace",
+  "headers": {"Authorization": "Bearer ocp_…"}
+}}}
+```
+
+People can do the same for themselves over the API while signed in: `GET` and `POST /api/ws/me/ai-tokens`
+(`{"name", "readOnly"?, "days"?}`), `DELETE /api/ws/me/ai-tokens/{id}`.
+
+- The token is shown **once**. Treat it like a password: do not put it in a shared or committed file.
+- It lasts 90 days unless you say otherwise (1 to 365), and a person has at most 10.
+- A removed token stops within a minute. A new password, "Sign out everywhere else" and suspending the
+  person remove all their tokens.
+- `WS_AI_TOKENS=off` turns personal tokens off for everyone; agent accounts (§6a) keep working.
+- The app must be able to send its own header. Apps that only offer a sign-in window for custom
+  connectors cannot use a token.
+
 ## 7. Search, trash and history
 
 - **Search** (⌘K) finds files by title and by their text; filter by type and workspace. Results only ever include files you can open.
@@ -252,6 +318,8 @@ operator; a value set here shows in the app as "Set by the operator" and cannot 
 | `WS_SECURE_COOKIES` | on when the public URL is `https` | `0` for plain-HTTP trials on another machine. |
 | `WS_PUBLIC_LINKS` | in the app | `on` or `off`: whether public links may exist. |
 | `WS_PUBLIC_LINK_MAX_ROLE` | in the app | `view`, `comment` or `edit`: the highest role a public link may grant. |
+| `WS_AI_TOKENS` | `on` | `off`: nobody can connect their own AI app with a personal token |
+| `WS_AI_NAME` | the app's own name | What AI is called on canvases, for example `Nova`: people's own AI apps, and the assistant when it is on. Agent accounts keep the names you gave them. |
 | `WS_EXTRA_ORIGINS` | none | More allowed origins, comma separated (for example a second address of the same server). |
 | `WS_BREACHED_LIST` | bundled list | A file with one leaked password per line, refused at sign-up and password change, in addition to the bundled list. |
 | `WS_LOG` | `info` | Log level (`error`, `warn`, `info`, `debug`). |

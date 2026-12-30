@@ -31,6 +31,10 @@
       "name": "boards"
     },
     {
+      "name": "sheets",
+      "description": "Spreadsheet blocks: values, formulas and formats"
+    },
+    {
       "name": "comments"
     },
     {
@@ -129,6 +133,14 @@
       "detail": "FILES_REQUIRED: the host has no /access callback, so the token must list the files it covers in a `files` claim (or the host allows all files)",
       "description": "The host does not implement `POST /access`, so a token's `role` claim counts only for the files in its `files` claim, and this token has none. Add `files`, implement `/access`, or set `[host.api] all_files = true`.",
       "kind": "common"
+    },
+    {
+      "code": "ASKER_REQUIRED",
+      "status": [
+        403
+      ],
+      "detail": "ASKER_REQUIRED: say who you are doing this for: send their person id as `asker` (from agent_inbox or people_find). Without it you can only use pages you made.",
+      "description": "The token is for an agent account (`agent: true`) and the file is not one it made. Over this API an agent reaches only its own files; over MCP it names the person it works for."
     },
     {
       "code": "RATE_LIMITED",
@@ -2141,6 +2153,223 @@
           "NOT_FOUND",
           "DB_NOT_FOUND"
         ]
+      },
+      "patch": {
+        "operationId": "updateDatabase",
+        "summary": "Change a database",
+        "tags": [
+          "databases"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          },
+          {
+            "bearer": [
+              "canvas:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fileId"
+          },
+          {
+            "name": "dbId",
+            "in": "path",
+            "required": true,
+            "description": "Database id",
+            "schema": {
+              "type": "string"
+            },
+            "example": "db_01m87jv4sc2twxjhzzxzh7mene"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dbId": {
+                      "type": "string"
+                    },
+                    "applied": {
+                      "type": "integer"
+                    },
+                    "fieldIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Fields added by this call"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "additionalProperties": true,
+                  "required": [
+                    "dbId"
+                  ]
+                },
+                "example": {
+                  "dbId": "db_01m87jv4sc2twxjhzzxzh7mene",
+                  "applied": 2,
+                  "fieldIds": [],
+                  "fields": [
+                    {
+                      "id": "f_01m87jv4shsxrhbw3cyfhpgz91",
+                      "name": "Status",
+                      "type": "status"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "true when this is the stored answer of an earlier request with the same Idempotency-Key",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Token buckets that apply: \"subject\";q=<burst>;w=<seconds to refill>, and \"file-writes\" on writes",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "The bucket closest to empty: \"<name>\";r=<remaining>;t=<seconds until full>",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-opencanvas-scope": "canvas:write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ops"
+                ],
+                "properties": {
+                  "ops": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "op"
+                      ],
+                      "properties": {
+                        "op": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "description": "Needed for large or lossy deletes"
+                  }
+                }
+              },
+              "example": {
+                "ops": [
+                  {
+                    "op": "updateField",
+                    "field": "Status",
+                    "options": [
+                      "Todo",
+                      "Done"
+                    ]
+                  },
+                  {
+                    "op": "setView",
+                    "view": "board",
+                    "prefs": {
+                      "group": "Status"
+                    },
+                    "show": true
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "description": "Changes everything about a database but its cells, all or none: `set` (name, icon, tone, view), `addField`, `updateField` (name, type, options, description, formula, relation, rollup), `deleteField`, `moveField`, `deleteRows`, `moveRow`, `setNote` and `setView` (sorts, filters, grouping, hidden fields). Fields are named by id or name. Deleting a field, or more than 50 rows, needs `confirm: true`.",
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "TOKEN_INVALID",
+          "TOKEN_EXPIRED",
+          "SCOPE_REQUIRED",
+          "ROLE_FORBIDDEN",
+          "FILES_REQUIRED",
+          "RATE_LIMITED",
+          "UNAVAILABLE",
+          "INTERNAL",
+          "IDEMPOTENCY_KEY_INVALID",
+          "IDEMPOTENCY_KEY_REUSED",
+          "IDEMPOTENCY_IN_PROGRESS",
+          "BODY_TOO_LARGE",
+          "BAD_INPUT",
+          "NOT_FOUND",
+          "HOST_UNAVAILABLE",
+          "CONFIRMATION_REQUIRED"
+        ]
       }
     },
     "/api/v1/files/{fileId}/databases/{dbId}/rows": {
@@ -2666,6 +2895,17 @@
                   },
                   "description": {
                     "type": "string"
+                  },
+                  "formula": {
+                    "type": "string"
+                  },
+                  "relation": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "rollup": {
+                    "type": "object",
+                    "additionalProperties": true
                   }
                 }
               },
@@ -9404,6 +9644,953 @@
           "PLUGIN_REVOKED",
           "PLUGIN_NOT_IN_INDEX",
           "PLUGIN_INCOMPATIBLE"
+        ]
+      }
+    },
+    "/api/v1/files/{fileId}/boards/{boardId}": {
+      "patch": {
+        "operationId": "updateBoard",
+        "summary": "Change a board",
+        "tags": [
+          "boards"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          },
+          {
+            "bearer": [
+              "canvas:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fileId"
+          },
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "description": "Board id",
+            "schema": {
+              "type": "string"
+            },
+            "example": "bd_01m87jv4t0h5kq8r2x9w3c4d5e"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "boardId": {
+                      "type": "string"
+                    },
+                    "applied": {
+                      "type": "integer"
+                    },
+                    "shapes": {
+                      "type": "integer",
+                      "description": "Shapes on the board now"
+                    }
+                  },
+                  "additionalProperties": true,
+                  "required": [
+                    "boardId"
+                  ]
+                },
+                "example": {
+                  "boardId": "bd_01m87jv4t0h5kq8r2x9w3c4d5e",
+                  "applied": 1,
+                  "shapes": 3
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "true when this is the stored answer of an earlier request with the same Idempotency-Key",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Token buckets that apply: \"subject\";q=<burst>;w=<seconds to refill>, and \"file-writes\" on writes",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "The bucket closest to empty: \"<name>\";r=<remaining>;t=<seconds until full>",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-opencanvas-scope": "canvas:write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ops"
+                ],
+                "properties": {
+                  "ops": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "op"
+                      ],
+                      "properties": {
+                        "op": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "description": "Needed for large or lossy deletes"
+                  }
+                }
+              },
+              "example": {
+                "ops": [
+                  {
+                    "op": "update",
+                    "id": "s_01m87jv4t1k2m3n4p5q6r7s8t9",
+                    "set": {
+                      "text": "Ship",
+                      "fill": "green"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "description": "Changes shapes of a board, all or none: `update` {id, set} with stored shape keys (`null` removes one), `move` {ids, dx, dy}, `delete` {ids}, `order` {ids, to: front or back} and `set` {name}. Deleting more than 20 shapes needs `confirm: true`.",
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "TOKEN_INVALID",
+          "TOKEN_EXPIRED",
+          "SCOPE_REQUIRED",
+          "ROLE_FORBIDDEN",
+          "FILES_REQUIRED",
+          "RATE_LIMITED",
+          "UNAVAILABLE",
+          "INTERNAL",
+          "IDEMPOTENCY_KEY_INVALID",
+          "IDEMPOTENCY_KEY_REUSED",
+          "IDEMPOTENCY_IN_PROGRESS",
+          "BODY_TOO_LARGE",
+          "BAD_INPUT",
+          "NOT_FOUND",
+          "HOST_UNAVAILABLE",
+          "CONFIRMATION_REQUIRED"
+        ]
+      }
+    },
+    "/api/v1/files/{fileId}/page": {
+      "patch": {
+        "operationId": "setPage",
+        "summary": "Set the title, icon and colour",
+        "tags": [
+          "canvas"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          },
+          {
+            "bearer": [
+              "canvas:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fileId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "icon": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "tone": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": true,
+                  "required": [
+                    "title"
+                  ]
+                },
+                "example": {
+                  "title": "Launch plan",
+                  "icon": "rocket",
+                  "tone": "blue"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "true when this is the stored answer of an earlier request with the same Idempotency-Key",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Token buckets that apply: \"subject\";q=<burst>;w=<seconds to refill>, and \"file-writes\" on writes",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "The bucket closest to empty: \"<name>\";r=<remaining>;t=<seconds until full>",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-opencanvas-scope": "canvas:write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "icon": {
+                    "type": "string"
+                  },
+                  "tone": {
+                    "type": "string",
+                    "enum": [
+                      "gray",
+                      "red",
+                      "amber",
+                      "green",
+                      "blue",
+                      "purple",
+                      "pink",
+                      "accent"
+                    ]
+                  },
+                  "aliases": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "example": {
+                "title": "Launch plan",
+                "icon": "rocket",
+                "tone": "blue"
+              }
+            }
+          }
+        },
+        "description": "Sets the page's title, icon (a Lucide icon name), colour (`tone`) or other names (`aliases`). Give at least one.",
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "TOKEN_INVALID",
+          "TOKEN_EXPIRED",
+          "SCOPE_REQUIRED",
+          "ROLE_FORBIDDEN",
+          "FILES_REQUIRED",
+          "RATE_LIMITED",
+          "UNAVAILABLE",
+          "INTERNAL",
+          "IDEMPOTENCY_KEY_INVALID",
+          "IDEMPOTENCY_KEY_REUSED",
+          "IDEMPOTENCY_IN_PROGRESS",
+          "BODY_TOO_LARGE",
+          "BAD_INPUT",
+          "NOT_FOUND",
+          "HOST_UNAVAILABLE"
+        ]
+      }
+    },
+    "/api/v1/files/{fileId}/sheets": {
+      "post": {
+        "operationId": "writeSheet",
+        "summary": "Create or change a spreadsheet",
+        "tags": [
+          "sheets"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          },
+          {
+            "bearer": [
+              "canvas:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fileId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sheetId": {
+                      "type": "string"
+                    },
+                    "blockId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "applied": {
+                      "type": "integer"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "additionalProperties": true,
+                  "required": [
+                    "sheetId"
+                  ]
+                },
+                "example": {
+                  "sheetId": "sh_01m87jv4t0h5kq8r2x9w3c4d5e",
+                  "blockId": "b_01m87jv4t0h5kq8r2x9w3c4d5f",
+                  "sheets": [
+                    "Budget"
+                  ],
+                  "applied": 1,
+                  "errors": []
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "true when this is the stored answer of an earlier request with the same Idempotency-Key",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Token buckets that apply: \"subject\";q=<burst>;w=<seconds to refill>, and \"file-writes\" on writes",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "The bucket closest to empty: \"<name>\";r=<remaining>;t=<seconds until full>",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-opencanvas-scope": "canvas:write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sheetId": {
+                    "type": "string"
+                  },
+                  "afterBlockId": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "ops": {
+                    "type": "array",
+                    "minItems": 0,
+                    "maxItems": 200,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "op"
+                      ],
+                      "properties": {
+                        "op": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "description": "Needed for large or lossy deletes"
+                  }
+                }
+              },
+              "example": {
+                "name": "Budget",
+                "ops": [
+                  {
+                    "op": "set",
+                    "at": "A1",
+                    "values": [
+                      [
+                        "Rent",
+                        1200
+                      ],
+                      [
+                        "Food",
+                        300
+                      ],
+                      [
+                        "Total",
+                        "=SUM(B1:B2)"
+                      ]
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "description": "Makes a spreadsheet block when there is no `sheetId`, then applies `ops` in order, all or none: `set` {at, values} (values may be formulas), `format` {range, style}, `insertRows`, `insertCols`, `deleteRows`, `deleteCols`, `sort`, `merge`, `unmerge`, `filter`, `layout`, `addSheet`, `renameSheet`, `moveSheet` and `deleteSheet` (needs `confirm: true`). Addresses are A1; at most 10,000 cells a call. `errors` lists cells that show an error.",
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "TOKEN_INVALID",
+          "TOKEN_EXPIRED",
+          "SCOPE_REQUIRED",
+          "ROLE_FORBIDDEN",
+          "FILES_REQUIRED",
+          "RATE_LIMITED",
+          "UNAVAILABLE",
+          "INTERNAL",
+          "IDEMPOTENCY_KEY_INVALID",
+          "IDEMPOTENCY_KEY_REUSED",
+          "IDEMPOTENCY_IN_PROGRESS",
+          "BODY_TOO_LARGE",
+          "BAD_INPUT",
+          "NOT_FOUND",
+          "HOST_UNAVAILABLE",
+          "CONFIRMATION_REQUIRED"
+        ]
+      },
+      "get": {
+        "operationId": "readSheets",
+        "summary": "Read spreadsheets",
+        "tags": [
+          "sheets"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          },
+          {
+            "bearer": [
+              "canvas:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fileId"
+          },
+          {
+            "name": "sheetId",
+            "in": "query",
+            "required": false,
+            "description": "Spreadsheet id",
+            "schema": {
+              "type": "string"
+            },
+            "example": "sh_01m87jv4t0h5kq8r2x9w3c4d5e"
+          },
+          {
+            "name": "sheet",
+            "in": "query",
+            "required": false,
+            "description": "A sheet by name or id; the first by default",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Budget"
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "description": "A1 range",
+            "schema": {
+              "type": "string"
+            },
+            "example": "A1:B3"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "spreadsheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      },
+                      "description": "Without `sheetId`"
+                    },
+                    "sheetId": {
+                      "type": "string"
+                    },
+                    "sheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "sheet": {
+                      "type": "string"
+                    },
+                    "range": {
+                      "type": "string"
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "formulas": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "next": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                },
+                "example": {
+                  "sheetId": "sh_01m87jv4t0h5kq8r2x9w3c4d5e",
+                  "sheets": [
+                    {
+                      "id": "q7w2k9",
+                      "name": "Budget",
+                      "used": "A1:B3"
+                    }
+                  ],
+                  "sheet": "Budget",
+                  "range": "A1:B3",
+                  "values": [
+                    [
+                      "Rent",
+                      "1200"
+                    ],
+                    [
+                      "Food",
+                      "300"
+                    ],
+                    [
+                      "Total",
+                      "1500"
+                    ]
+                  ],
+                  "formulas": {
+                    "B3": "=SUM(B1:B2)"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Policy": {
+                "description": "Token buckets that apply: \"subject\";q=<burst>;w=<seconds to refill>, and \"file-writes\" on writes",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "The bucket closest to empty: \"<name>\";r=<remaining>;t=<seconds until full>",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        },
+        "x-opencanvas-scope": "canvas:read",
+        "description": "The spreadsheets of a file, or with `sheetId` the computed values and the formulas of a range (the used part by default). At most 5,000 cells; `next` is the range to go on with.",
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "TOKEN_INVALID",
+          "TOKEN_EXPIRED",
+          "SCOPE_REQUIRED",
+          "ROLE_FORBIDDEN",
+          "FILES_REQUIRED",
+          "RATE_LIMITED",
+          "UNAVAILABLE",
+          "INTERNAL",
+          "NOT_FOUND",
+          "BAD_INPUT"
+        ]
+      }
+    },
+    "/api/v1/files/{fileId}/comments/{threadId}": {
+      "patch": {
+        "operationId": "resolveComment",
+        "summary": "Resolve or reopen a thread",
+        "tags": [
+          "comments"
+        ],
+        "security": [
+          {
+            "hostKey": [],
+            "hostId": []
+          },
+          {
+            "bearer": [
+              "canvas:comment"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fileId"
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "description": "Comment thread id",
+            "schema": {
+              "type": "string"
+            },
+            "example": "t_01m87jv4t0h5kq8r2x9w3c4d5e"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "threadId": {
+                      "type": "string"
+                    },
+                    "resolved": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": true,
+                  "required": [
+                    "threadId"
+                  ]
+                },
+                "example": {
+                  "threadId": "t_01m87jv4t0h5kq8r2x9w3c4d5e",
+                  "resolved": true
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "true when this is the stored answer of an earlier request with the same Idempotency-Key",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Token buckets that apply: \"subject\";q=<burst>;w=<seconds to refill>, and \"file-writes\" on writes",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "The bucket closest to empty: \"<name>\";r=<remaining>;t=<seconds until full>",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-opencanvas-scope": "canvas:comment",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "resolved": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                }
+              },
+              "example": {
+                "resolved": true
+              }
+            }
+          }
+        },
+        "description": "Resolves a comment thread, or opens it again with `resolved: false`.",
+        "x-opencanvas-errors": [
+          "API_OFF",
+          "UNAUTHENTICATED",
+          "TOKEN_INVALID",
+          "TOKEN_EXPIRED",
+          "SCOPE_REQUIRED",
+          "ROLE_FORBIDDEN",
+          "FILES_REQUIRED",
+          "RATE_LIMITED",
+          "UNAVAILABLE",
+          "INTERNAL",
+          "IDEMPOTENCY_KEY_INVALID",
+          "IDEMPOTENCY_KEY_REUSED",
+          "IDEMPOTENCY_IN_PROGRESS",
+          "BODY_TOO_LARGE",
+          "BAD_INPUT",
+          "BLOCK_NOT_FOUND",
+          "NOT_FOUND",
+          "HOST_UNAVAILABLE"
         ]
       }
     }

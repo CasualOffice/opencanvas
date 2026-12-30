@@ -11,6 +11,8 @@
 //! (the engine's callbacks). Everything else belongs to the engine.
 
 pub mod access;
+pub mod agents;
+pub mod ai_tokens;
 pub mod api;
 pub mod api_admin;
 pub mod api_files;
@@ -206,6 +208,8 @@ pub fn router(ws: Ws) -> Router {
         .merge(api_files::router())
         .merge(api_admin::router())
         .merge(passkeys::router())
+        .merge(agents::router())
+        .merge(ai_tokens::router())
         .layer(middleware::from_fn_with_state(ws.clone(), csrf));
     Router::new()
         .route("/", get(|| async { Redirect::temporary("/ws/") }))
@@ -215,7 +219,7 @@ pub fn router(ws: Ws) -> Router {
         .route("/api/ws/healthz", get(healthz))
         .route("/api/ws/readyz", get(readyz))
         .route("/api/ws/assets/{aid}", get(asset))
-        .nest("/api/ws/oc", callbacks::router())
+        .nest("/api/ws/oc", callbacks::router().merge(agents::callbacks()))
         .nest("/api/ws", api)
         .layer(middleware::from_fn(security_headers))
         .with_state(ws)

@@ -217,6 +217,28 @@ cancelled when its user's last connection leaves. Audit events go to the host as
 `tool.called`, `run.finished`, `run.cancelled`, `run.undone`. No prompts, outputs or tool
 arguments are sent or logged.
 
+### 3.1a Runs of someone's own AI (AP-05, docs/45 §4.3)
+
+While an MCP client works on a page, the server owns one awareness entry for it:
+
+```json
+{ "agent": true,
+  "user": {"id": "mcp:<clientId>#<runId>", "name", "color", "agent": true, "onBehalfOfName"},
+  "cursor": {"blockId"},
+  "run": {"id", "client", "forId", "forName", "status", "summary", "blocks",
+          "sections": [{"id", "heading", "intent", "done"}]} }
+```
+
+`status`: `writing`, `done`, `stopped`, `lost` (no call for 2 minutes). `agent` and `run` sent by a
+client are removed: only the server says that an AI is at work. An agent account gets an ordinary
+person's entry, without `agent` or `run`. Suggestions carry `client`, the name shown for them.
+
+| Client → server | Who | Effect |
+|---|---|---|
+| `{"t":"run-stop","runId"}` | an editor | The run ends; its later writes answer `RUN_STOPPED` until it calls `run_finish` |
+| `{"t":"run-keep","runId"}` | an editor | The entry goes away |
+| `{"t":"run-undo","runId"}` | an editor | Takes back what the run wrote; blocks people changed since stay. In memory, up to 30 minutes after the run |
+
 ### 3.2 Partial sync: subdocuments on the room socket (PSYNC-02, ADR-076)
 
 By default a room keeps each `databases`, `boards` and `sheets` entry (diagrams included;

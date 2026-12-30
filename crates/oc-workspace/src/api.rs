@@ -293,6 +293,7 @@ async fn logout(State(ws): State<Ws>, headers: HeaderMap) -> ApiResult<Response>
 }
 
 async fn sign_out_others(State(ws): State<Ws>, me: Me) -> ApiResult<Json<serde_json::Value>> {
+    crate::ai_tokens::revoke_all(&ws, &me.id).await?;
     let n = sqlx::query("DELETE FROM sessions WHERE user_id = ? AND id_hash <> ?")
         .bind(&me.id)
         .bind(&me.session_hash)
@@ -389,6 +390,7 @@ async fn change_password(
         .bind(&me.id)
         .execute(&ws.db.pool)
         .await?;
+    crate::ai_tokens::revoke_all(&ws, &me.id).await?;
     sqlx::query("DELETE FROM sessions WHERE user_id = ? AND id_hash <> ?")
         .bind(&me.id)
         .bind(&me.session_hash)
@@ -804,7 +806,7 @@ async fn forgot(
         return Ok(Json(json!({"emailed": false})));
     }
     if let Some(email) = auth::normalize_email(&b.email) {
-        let row = sqlx::query("SELECT id FROM users WHERE email = ? AND status = 'active'")
+        let row = sqlx::query("SELECT id FROM users WHERE email = ? AND status = 'active' AND id NOT IN (SELECT user_id FROM agents)")
             .bind(&email)
             .fetch_optional(&ws.db.pool)
             .await?;
@@ -891,6 +893,7 @@ async fn reset(
     .execute(&ws.db.pool)
     .await?;
     // Everyone signed in as this person is signed out.
+    crate::ai_tokens::revoke_all(&ws, &uid).await?;
     sqlx::query("DELETE FROM sessions WHERE user_id = ?")
         .bind(&uid)
         .execute(&ws.db.pool)

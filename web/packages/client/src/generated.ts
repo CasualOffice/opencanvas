@@ -500,6 +500,27 @@ export interface Operations {
       [key: string]: unknown;
     };
   };
+  /** PATCH /api/v1/files/{fileId}/databases/{dbId}: Change a database */
+  updateDatabase: {
+    path: { fileId: string; dbId: string; };
+    query: {};
+    body: {
+      ops: Array<{
+        op: string;
+        [key: string]: unknown;
+      }>;
+      /** Needed for large or lossy deletes */
+      confirm?: boolean;
+    };
+    response: {
+      dbId: string;
+      applied?: number;
+      /** Fields added by this call */
+      fieldIds?: Array<string>;
+      fields?: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    };
+  };
   /** GET /api/v1/files/{fileId}/databases/{dbId}/rows: Query rows */
   queryRows: {
     path: { fileId: string; dbId: string; };
@@ -551,6 +572,9 @@ export interface Operations {
       type: string;
       options?: Array<unknown>;
       description?: string;
+      formula?: string;
+      relation?: Record<string, unknown>;
+      rollup?: Record<string, unknown>;
     };
     response: {
       fieldId: string;
@@ -1130,6 +1154,105 @@ export interface Operations {
     body: never;
     response: PluginResult;
   };
+  /** PATCH /api/v1/files/{fileId}/boards/{boardId}: Change a board */
+  updateBoard: {
+    path: { fileId: string; boardId: string; };
+    query: {};
+    body: {
+      ops: Array<{
+        op: string;
+        [key: string]: unknown;
+      }>;
+      /** Needed for large or lossy deletes */
+      confirm?: boolean;
+    };
+    response: {
+      boardId: string;
+      applied?: number;
+      /** Shapes on the board now */
+      shapes?: number;
+      [key: string]: unknown;
+    };
+  };
+  /** PATCH /api/v1/files/{fileId}/page: Set the title, icon and colour */
+  setPage: {
+    path: { fileId: string; };
+    query: {};
+    body: {
+      title?: string;
+      icon?: string;
+      tone?: "gray" | "red" | "amber" | "green" | "blue" | "purple" | "pink" | "accent";
+      aliases?: Array<string>;
+    };
+    response: {
+      title: string | null;
+      icon?: string | null;
+      tone?: string | null;
+      [key: string]: unknown;
+    };
+  };
+  /** POST /api/v1/files/{fileId}/sheets: Create or change a spreadsheet */
+  writeSheet: {
+    path: { fileId: string; };
+    query: {};
+    body: {
+      sheetId?: string;
+      afterBlockId?: string;
+      name?: string;
+      ops?: Array<{
+        op: string;
+        [key: string]: unknown;
+      }>;
+      /** Needed for large or lossy deletes */
+      confirm?: boolean;
+    };
+    response: {
+      sheetId: string;
+      blockId?: string | null;
+      sheets?: Array<string>;
+      applied?: number;
+      errors?: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    };
+  };
+  /** GET /api/v1/files/{fileId}/sheets: Read spreadsheets */
+  readSheets: {
+    path: { fileId: string; };
+    query: {
+      /** Spreadsheet id */
+      sheetId?: string;
+      /** A sheet by name or id; the first by default */
+      sheet?: string;
+      /** A1 range */
+      range?: string;
+    };
+    body: never;
+    response: {
+      /** Without `sheetId` */
+      spreadsheets?: Array<Record<string, unknown>>;
+      sheetId?: string;
+      sheets?: Array<Record<string, unknown>>;
+      sheet?: string;
+      range?: string;
+      values?: Array<Array<string>>;
+      formulas?: Record<string, unknown>;
+      next?: string;
+      [key: string]: unknown;
+    };
+  };
+  /** PATCH /api/v1/files/{fileId}/comments/{threadId}: Resolve or reopen a thread */
+  resolveComment: {
+    path: { fileId: string; threadId: string; };
+    query: {};
+    body: {
+      resolved?: boolean;
+    };
+    response: {
+      threadId: string;
+      resolved?: boolean;
+      [key: string]: unknown;
+    };
+  };
 }
 
 export type OperationId = keyof Operations;
@@ -1160,6 +1283,7 @@ export const operations: { readonly [K in OperationId]: OperationInfo } = {
   listDatabases: {"method": "GET", "path": "/api/v1/files/{fileId}/databases", "scope": "canvas:read", "pathParams": ["fileId"], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
   createDatabase: {"method": "POST", "path": "/api/v1/files/{fileId}/databases", "scope": "canvas:write", "pathParams": ["fileId"], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": true},
   getDatabase: {"method": "GET", "path": "/api/v1/files/{fileId}/databases/{dbId}", "scope": "canvas:read", "pathParams": ["fileId", "dbId"], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
+  updateDatabase: {"method": "PATCH", "path": "/api/v1/files/{fileId}/databases/{dbId}", "scope": "canvas:write", "pathParams": ["fileId", "dbId"], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": true},
   queryRows: {"method": "GET", "path": "/api/v1/files/{fileId}/databases/{dbId}/rows", "scope": "canvas:read", "pathParams": ["fileId", "dbId"], "query": ["filter", "sort", "fields", "limit", "cursor"], "body": null, "response": "json", "paged": "rows", "idempotent": false},
   upsertRows: {"method": "POST", "path": "/api/v1/files/{fileId}/databases/{dbId}/rows:upsert", "scope": "canvas:write", "pathParams": ["fileId", "dbId"], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": true},
   addField: {"method": "POST", "path": "/api/v1/files/{fileId}/databases/{dbId}/fields", "scope": "canvas:write", "pathParams": ["fileId", "dbId"], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": true},
@@ -1210,6 +1334,11 @@ export const operations: { readonly [K in OperationId]: OperationInfo } = {
   removePlugin: {"method": "DELETE", "path": "/api/v1/plugins/{pluginId}", "scope": null, "pathParams": ["pluginId"], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
   updatePlugin: {"method": "POST", "path": "/api/v1/plugins/{pluginId}/update", "scope": null, "pathParams": ["pluginId"], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": false},
   rollbackPlugin: {"method": "POST", "path": "/api/v1/plugins/{pluginId}/rollback", "scope": null, "pathParams": ["pluginId"], "query": [], "body": null, "response": "json", "paged": null, "idempotent": false},
+  updateBoard: {"method": "PATCH", "path": "/api/v1/files/{fileId}/boards/{boardId}", "scope": "canvas:write", "pathParams": ["fileId", "boardId"], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": true},
+  setPage: {"method": "PATCH", "path": "/api/v1/files/{fileId}/page", "scope": "canvas:write", "pathParams": ["fileId"], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": true},
+  writeSheet: {"method": "POST", "path": "/api/v1/files/{fileId}/sheets", "scope": "canvas:write", "pathParams": ["fileId"], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": true},
+  readSheets: {"method": "GET", "path": "/api/v1/files/{fileId}/sheets", "scope": "canvas:read", "pathParams": ["fileId"], "query": ["sheetId", "sheet", "range"], "body": null, "response": "json", "paged": null, "idempotent": false},
+  resolveComment: {"method": "PATCH", "path": "/api/v1/files/{fileId}/comments/{threadId}", "scope": "canvas:comment", "pathParams": ["fileId", "threadId"], "query": [], "body": "json", "response": "json", "paged": null, "idempotent": true},
 };
 
 /** The arguments of an operation: its path parameters, plus `query` and `body` when it has them. */
@@ -1271,6 +1400,11 @@ export abstract class GeneratedApi {
   /** Describe one database (`GET /api/v1/files/{fileId}/databases/{dbId}`, canvas:read). */
   async getDatabase(params: Params<"getDatabase">, options?: CallOptions): Promise<Operations["getDatabase"]["response"]> {
     return (await this.call("getDatabase", params, options)).data;
+  }
+
+  /** Change a database (`PATCH /api/v1/files/{fileId}/databases/{dbId}`, canvas:write). */
+  async updateDatabase(params: Params<"updateDatabase">, options?: CallOptions): Promise<Operations["updateDatabase"]["response"]> {
+    return (await this.call("updateDatabase", params, options)).data;
   }
 
   /** Query rows (`GET /api/v1/files/{fileId}/databases/{dbId}/rows`, canvas:read). */
@@ -1516,5 +1650,30 @@ export abstract class GeneratedApi {
   /** Roll back to the previous version (`POST /api/v1/plugins/{pluginId}/rollback`). */
   async rollbackPlugin(params: Params<"rollbackPlugin">, options?: CallOptions): Promise<Operations["rollbackPlugin"]["response"]> {
     return (await this.call("rollbackPlugin", params, options)).data;
+  }
+
+  /** Change a board (`PATCH /api/v1/files/{fileId}/boards/{boardId}`, canvas:write). */
+  async updateBoard(params: Params<"updateBoard">, options?: CallOptions): Promise<Operations["updateBoard"]["response"]> {
+    return (await this.call("updateBoard", params, options)).data;
+  }
+
+  /** Set the title, icon and colour (`PATCH /api/v1/files/{fileId}/page`, canvas:write). */
+  async setPage(params: Params<"setPage">, options?: CallOptions): Promise<Operations["setPage"]["response"]> {
+    return (await this.call("setPage", params, options)).data;
+  }
+
+  /** Create or change a spreadsheet (`POST /api/v1/files/{fileId}/sheets`, canvas:write). */
+  async writeSheet(params: Params<"writeSheet">, options?: CallOptions): Promise<Operations["writeSheet"]["response"]> {
+    return (await this.call("writeSheet", params, options)).data;
+  }
+
+  /** Read spreadsheets (`GET /api/v1/files/{fileId}/sheets`, canvas:read). */
+  async readSheets(params: Params<"readSheets">, options?: CallOptions): Promise<Operations["readSheets"]["response"]> {
+    return (await this.call("readSheets", params, options)).data;
+  }
+
+  /** Resolve or reopen a thread (`PATCH /api/v1/files/{fileId}/comments/{threadId}`, canvas:comment). */
+  async resolveComment(params: Params<"resolveComment">, options?: CallOptions): Promise<Operations["resolveComment"]["response"]> {
+    return (await this.call("resolveComment", params, options)).data;
   }
 }

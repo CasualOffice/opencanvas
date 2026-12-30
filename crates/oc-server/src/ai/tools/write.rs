@@ -17,6 +17,7 @@ use oc_model::import::{json_to_any, json_to_in};
 use oc_model::patch::{PatchOp, apply_patch};
 use oc_model::roots;
 
+use super::data;
 use super::read::{self, doc_json, find_block, rev};
 use super::{ToolError, WriteMode};
 
@@ -35,15 +36,50 @@ pub struct Writer {
     pub color: String,
     pub origin: String,
     pub mode_default: WriteMode,
+    /// The agent's run, filled by the room before the tool runs (docs/45 §4.4).
+    pub run: Option<std::sync::Arc<std::sync::OnceLock<crate::room::runs::RunView>>>,
+}
+
+impl Writer {
+    fn view(&self) -> Option<&crate::room::runs::RunView> {
+        self.run.as_ref().and_then(|r| r.get())
+    }
+
+    /// Whether this agent wrote block `id` (or the block it sits in) and nobody changed it since.
+    fn owns(&self, doc: &Value, id: &str) -> bool {
+        fn inside(
+            n: &Value,
+            id: &str,
+            owned: &std::collections::HashSet<String>,
+            own: bool,
+        ) -> bool {
+            let me = read::block_id(n);
+            let own = own || me.is_some_and(|b| owned.contains(b));
+            if me == Some(id) {
+                return own;
+            }
+            n["content"]
+                .as_array()
+                .is_some_and(|c| c.iter().any(|c| inside(c, id, owned, own)))
+        }
+        self.view()
+            .is_some_and(|v| !v.owned.is_empty() && inside(doc, id, &v.owned, false))
+    }
+
+    /// The origin suggestions are filed under: the run's, so a review can group them.
+    fn run_origin(&self) -> &str {
+        self.view()
+            .map_or(self.origin.as_str(), |v| v.origin.as_str())
+    }
 }
 
 pub type Step = Result<(Option<Vec<u8>>, Value), ToolError>;
 
-fn new_id(prefix: &str) -> String {
+pub(super) fn new_id(prefix: &str) -> String {
     format!("{prefix}_{}", ulid::Ulid::new().to_string().to_lowercase())
 }
 
-fn scratch(doc: &Doc) -> Doc {
+pub(super) fn scratch(doc: &Doc) -> Doc {
     let s = oc_model::new_doc();
     let state = doc
         .transact()
@@ -107,6 +143,8 @@ pub fn canvas_patch(doc: &Doc, input: &Value, w: &Writer) -> Step {
         )));
     }
     let d = doc_json(doc);
+    let asked = ops;
+    let ops = &resolve_ops(&d, ops)?;
     // `If-Match: "<doc rev>"` on `POST /api/v1/…/blocks:batch` (docs/27 §4.2): checked in the
     // same room step that applies the ops, so nothing can land in between.
     if let Some(want) = input["ifMatchDoc"].as_str() {
@@ -137,10 +175,10 @@ pub fn canvas_patch(doc: &Doc, input: &Value, w: &Writer) -> Step {
         let node = find_block(&d, id).ok_or_else(|| {
             ToolError::NotFound(format!("BLOCK_NOT_FOUND: no block with blockId {id:?}"))
         })?;
-        if kind != "insertAfter" {
-            changes_existing = true;
-        }
-        if kind == "delete" {
+        // docs/45 §4.4: an agent may rework what it wrote and nobody touched since.
+        let theirs = kind != "insertAfter" && !w.owns(&d, id);
+        changes_existing |= theirs;
+        if kind == "delete" && theirs {
             deletes += 1;
         }
         if let Some(want) = op["ifMatch"].as_str() {
@@ -161,7 +199,15 @@ pub fn canvas_patch(doc: &Doc, input: &Value, w: &Writer) -> Step {
     }
     let mode = resolve_mode(mode_of(input)?, changes_existing, w.mode_default);
     if mode == WriteMode::Suggest {
-        return suggest(doc, ops, &d, w);
+        let asked_direct = input["mode"] == "direct";
+        return suggest(doc, ops, asked, &d, w).map(|(u, mut a)| {
+            if asked_direct {
+                a["why"] = json!(
+                    "a person wrote or edited this text, so your change waits for them to accept it"
+                );
+            }
+            (u, a)
+        });
     }
     let s = scratch(doc);
     let before = s.transact().state_vector();
@@ -200,23 +246,199 @@ pub fn canvas_patch(doc: &Doc, input: &Value, w: &Writer) -> Step {
     ))
 }
 
-/// ADR-033: the ops (with the `rev` each targeted block had) go into the `suggestions` root
-/// for a person to accept or reject in the editor. Nothing in `content` changes.
-fn suggest(doc: &Doc, ops: &[Value], d: &Value, w: &Writer) -> Step {
-    let id = new_id("sg");
-    let ops: Vec<Value> = ops
-        .iter()
-        .map(|op| {
+/// Ops with their new content as blocks whose references are checked ([`data::resolve_nodes`]).
+fn resolve_ops(d: &Value, ops: &[Value]) -> Result<Vec<Value>, ToolError> {
+    ops.iter()
+        .enumerate()
+        .map(|(n, op)| {
             let mut op = op.clone();
-            if let Some(node) = op["blockId"].as_str().and_then(|b| find_block(d, b)) {
-                op["rev"] = json!(rev(node));
+            let mut nodes = match (op["markdown"].as_str(), op["blocks"].as_array()) {
+                (Some(md), None) => oc_model::canvas_md::parse(md),
+                (None, Some(b)) if b.iter().all(Value::is_object) => b.clone(),
+                // Neither, both, or no blocks at all: the patch code says what is wrong.
+                _ => return Ok(op),
+            };
+            data::resolve_nodes(d, &mut nodes).map_err(|e| data::at(n, e))?;
+            if let Some(o) = op.as_object_mut() {
+                o.remove("markdown");
+                o.insert("blocks".into(), Value::Array(nodes));
             }
-            op
+            Ok(op)
         })
+        .collect()
+}
+
+/// The heading level of a top-level node.
+fn heading_level(n: &Value) -> Option<u64> {
+    (n["type"] == "heading").then(|| n["attrs"]["level"].as_u64().unwrap_or(1))
+}
+
+/// Drops a first heading that repeats the section's own: models like to write it again.
+fn without_heading<'a>(md: &'a str, heading: &str) -> &'a str {
+    let md = md.trim_start();
+    let (first, rest) = md.split_once('\n').unwrap_or((md, ""));
+    let same = first.starts_with('#')
+        && first
+            .trim_matches(|c: char| c == '#' || c.is_whitespace())
+            .to_lowercase()
+            == heading.trim().to_lowercase();
+    if same { rest } else { md }
+}
+
+/// How many of `nodes` are left without the empty lines at their end. An open editor always keeps
+/// one there: text goes above it, and it is nobody's words to ask about.
+fn before_blank(nodes: &[Value]) -> usize {
+    nodes
+        .iter()
+        .rposition(|n| {
+            n["type"] != "paragraph" || n["content"].as_array().is_some_and(|c| !c.is_empty())
+        })
+        .map_or(0, |i| i + 1)
+}
+
+/// `canvas_write` (docs/45 §4.2): Markdown at the end of a section or of the page, or in place of
+/// what the section holds. Built on [`canvas_patch`], so the same rules decide direct or suggest.
+pub fn canvas_write(doc: &Doc, input: &Value, w: &Writer) -> Step {
+    let md = input["markdown"].as_str().unwrap_or_default();
+    let mode = input["mode"].clone();
+    let patch = |ops: Vec<Value>| {
+        // Deletes stay inside one section, and people's text only ever becomes a suggestion.
+        canvas_patch(doc, &json!({"ops": ops, "mode": mode, "confirm": true}), w)
+    };
+    let empty = || ToolError::BadInput("markdown is empty: send the text to write".into());
+    let d = doc_json(doc);
+    let top = d["content"].as_array().cloned().unwrap_or_default();
+    let Some(section) = input["sectionId"].as_str() else {
+        if input["at"].as_str().is_some_and(|a| a != "end") {
+            return Err(ToolError::BadInput(
+                "at can only be \"end\"; to write elsewhere give a sectionId, or use canvas_patch"
+                    .into(),
+            ));
+        }
+        if md.trim().is_empty() {
+            return Err(empty());
+        }
+        let last = before_blank(&top).checked_sub(1).map(|i| &top[i]);
+        return patch(vec![match last.and_then(read::block_id) {
+            Some(b) => json!({"op": "insertAfter", "blockId": b, "markdown": md}),
+            None => json!({"op": "append", "markdown": md}),
+        }]);
+    };
+    let at = top
+        .iter()
+        .position(|n| read::block_id(n) == Some(section) && n["type"] == "heading")
+        .ok_or_else(|| {
+            ToolError::NotFound(format!(
+                "SECTION_NOT_FOUND: {section:?} is not a heading on this page. Section ids come from \
+                 canvas_create, or from canvas_read with format \"outline\"."
+            ))
+        })?;
+    let level = heading_level(&top[at]).unwrap_or(1);
+    let end = top[at + 1..]
+        .iter()
+        .position(|n| heading_level(n).is_some_and(|l| l <= level))
+        .map_or(top.len(), |i| at + 1 + i);
+    let md = without_heading(md, &read::plain(&top[at]));
+    if md.trim().is_empty() {
+        return Err(empty());
+    }
+    let body = &top[at + 1..end];
+    let body: Vec<&str> = body[..before_blank(body)]
+        .iter()
+        .filter_map(read::block_id)
         .collect();
+    let ops = if input["replace"] == true && !body.is_empty() {
+        let mut ops = vec![json!({"op": "replace", "blockId": body[0], "markdown": md})];
+        ops.extend(
+            body[1..]
+                .iter()
+                .map(|b| json!({"op": "delete", "blockId": b})),
+        );
+        ops
+    } else {
+        let last = body.last().copied().unwrap_or(section);
+        vec![json!({"op": "insertAfter", "blockId": last, "markdown": md})]
+    };
+    let (u, mut a) = patch(ops)?;
+    a["sectionId"] = json!(section);
+    Ok((u, a))
+}
+
+/// The start of a page made by `canvas_create`: an optional introduction, then a heading per
+/// section. The line about what will come under it is presence, never content.
+pub fn canvas_outline(doc: &Doc, input: &Value, w: &Writer) -> Step {
+    let mut ops = Vec::new();
+    if let Some(md) = input["markdown"].as_str().filter(|m| !m.trim().is_empty()) {
+        ops.push(json!({"op": "append", "markdown": md}));
+    }
+    let mut sections = Vec::new();
+    for s in input["outline"].as_array().into_iter().flatten() {
+        let heading = s["heading"].as_str().unwrap_or_default().trim();
+        let id = new_id("b");
+        ops.push(json!({"op": "append", "blocks": [{"type": "heading",
+            "attrs": {"level": 2, "blockId": id}, "content": [{"type": "text", "text": heading}]}]}));
+        sections.push(json!({"sectionId": id, "heading": heading}));
+    }
+    if ops.is_empty() {
+        return Ok((None, json!({"blockIds": [], "sections": []})));
+    }
+    let (u, mut a) = canvas_patch(doc, &json!({"ops": ops}), w)?;
+    a["sections"] = json!(sections);
+    Ok((u, a))
+}
+
+/// The text nodes of a block joined without separators, as the editor joins them when it
+/// checks `was` (`blockText` in `assistant/suggestions.ts`).
+fn text_nodes(node: &Value, out: &mut String) {
+    if let Some(t) = node["text"].as_str() {
+        out.push_str(t);
+    }
+    for c in node["content"].as_array().into_iter().flatten() {
+        text_nodes(c, out);
+    }
+}
+
+/// ADR-033: the ops go into the `suggestions` root for a person to accept or reject in the
+/// editor. Nothing in `content` changes. Each op also gets what accepting it needs (AP-01):
+/// the `rev` and text (`was`) its block had, and its content as `blocks` (+ `ext` data).
+fn suggest(doc: &Doc, ops: &[Value], asked: &[Value], d: &Value, w: &Writer) -> Step {
+    let id = new_id("sg");
+    let mut structural = Vec::new();
+    let mut resolved = Vec::with_capacity(ops.len());
+    for (n, op) in ops.iter().enumerate() {
+        let mut op = op.clone();
+        if let Some(node) = op["blockId"].as_str().and_then(|b| find_block(d, b)) {
+            let mut was = String::new();
+            text_nodes(node, &mut was);
+            op["rev"] = json!(rev(node));
+            op["was"] = json!(was);
+        }
+        if op["op"] != "editText" {
+            let p: PatchOp = serde_json::from_value(op.clone())
+                .map_err(|e| ToolError::BadInput(format!("op {n}: {e}")))?;
+            let content = oc_model::patch::resolve_content(n, &p, &mut || new_id("b"));
+            if let Some((blocks, ext)) = content.map_err(patch_err)? {
+                op["blocks"] = Value::Array(blocks);
+                if ext.as_object().is_some_and(|e| !e.is_empty()) {
+                    op["ext"] = ext;
+                }
+            }
+            structural.push(p);
+        }
+        // As it was written, next to the blocks it became.
+        if let Some(md) = asked.get(n).and_then(|a| a["markdown"].as_str()) {
+            op["markdown"] = json!(md);
+        }
+        resolved.push(op);
+    }
+    // A dry run: what cannot be applied is refused to the agent now, not to the person later.
+    if !structural.is_empty() {
+        apply_patch(doc, &structural, &mut || new_id("b")).map_err(patch_err)?;
+    }
     let record = json!({
-        "id": id, "by": w.user_id, "name": w.name, "origin": w.origin,
-        "ops": ops, "status": "pending", "at": crate::util::now_ms(),
+        "id": id, "by": w.user_id, "name": w.name, "origin": w.run_origin(),
+        "client": w.view().map(|v| v.client.as_str()),
+        "ops": resolved, "status": "pending", "at": crate::util::now_ms(),
     });
     let sid = id.clone();
     let doc_rev = rev(&d["content"]);
@@ -309,14 +531,14 @@ fn edit_text(s: &Doc, op: &Value, n: usize) -> Result<(), ToolError> {
 
 // ---------- databases ----------
 
-fn sub_map<T: ReadTxn>(txn: &T, m: &MapRef, key: &str) -> Option<MapRef> {
+pub(super) fn sub_map<T: ReadTxn>(txn: &T, m: &MapRef, key: &str) -> Option<MapRef> {
     match m.get(txn, key) {
         Some(Out::YMap(x)) => Some(x),
         _ => None,
     }
 }
 
-fn sub_array<T: ReadTxn>(txn: &T, m: &MapRef, key: &str) -> Option<ArrayRef> {
+pub(super) fn sub_array<T: ReadTxn>(txn: &T, m: &MapRef, key: &str) -> Option<ArrayRef> {
     match m.get(txn, key) {
         Some(Out::YArray(x)) => Some(x),
         _ => None,
@@ -357,7 +579,17 @@ fn upsert_rows(doc: &Doc, input: &Value, max_rows: usize) -> Step {
         for (k, v) in values {
             let fid = read::field_id(&db, k)
                 .ok_or_else(|| ToolError::BadInput(format!("rows[{n}]: no field {k:?}")))?;
-            cells.push((fid, v.clone()));
+            let f = db["fields"]
+                .as_array()
+                .and_then(|a| a.iter().find(|f| f["id"] == fid.as_str()))
+                .cloned()
+                .unwrap_or_default();
+            if data::is_computed(f["type"].as_str().unwrap_or_default()) {
+                return Err(ToolError::BadInput(format!(
+                    "rows[{n}]: {k:?} is computed; change its formula or rollup with db_update"
+                )));
+            }
+            cells.push((fid, v.clone(), f));
         }
         plan.push((r["rowId"].as_str().map(str::to_string), cells));
     }
@@ -390,7 +622,12 @@ fn upsert_rows(doc: &Doc, input: &Value, max_rows: usize) -> Step {
                     rows_map.insert(txn, id.as_str(), MapPrelim::default())
                 }
             };
-            for (fid, v) in cells {
+            for (fid, v, f) in cells {
+                if f["type"] == "relation" {
+                    let id = ids.last().cloned().unwrap_or_default();
+                    let was = data::json_at(txn, &row)[&fid].clone();
+                    data::sync_back(txn, &dbs, &f, &id, &was, &v);
+                }
                 row.insert(txn, fid.as_str(), json_to_any(&v));
             }
         }
@@ -398,12 +635,12 @@ fn upsert_rows(doc: &Doc, input: &Value, max_rows: usize) -> Step {
     })
 }
 
-const FIELD_TYPES: [&str; 11] = [
+pub(super) const FIELD_TYPES: [&str; 14] = [
     "title", "text", "status", "select", "tags", "person", "date", "number", "checkbox", "url",
-    "progress",
+    "progress", "formula", "relation", "rollup",
 ];
 
-fn field_json(f: &Value) -> Result<Value, ToolError> {
+pub(super) fn field_json(f: &Value) -> Result<Value, ToolError> {
     let name = f["name"]
         .as_str()
         .filter(|n| !n.trim().is_empty())
@@ -431,7 +668,7 @@ fn field_json(f: &Value) -> Result<Value, ToolError> {
 }
 
 /// Inserts a block node (database or board) after `afterBlockId`, or at the end.
-fn insert_block(s: &Doc, input: &Value, node: Value) -> Result<String, ToolError> {
+pub(super) fn insert_block(s: &Doc, input: &Value, node: Value) -> Result<String, ToolError> {
     let op = match input["afterBlockId"].as_str() {
         Some(id) => PatchOp::InsertAfter {
             block_id: id.to_string(),
@@ -499,6 +736,22 @@ fn create_db(doc: &Doc, input: &Value, max_rows: usize) -> Step {
         }
     }
     let field_ids: Vec<Value> = fields.iter().map(|f| f["id"].clone()).collect();
+    // Formulas, relations and rollups last: they may name any other field.
+    let asked = input["fields"].as_array().into_iter().flatten();
+    let own = fields.len() - input["fields"].as_array().map_or(0, Vec::len);
+    let mut computed: Vec<(&Value, &Value)> = asked.zip(&fields[own..]).collect();
+    computed.retain(|(_, f)| {
+        ["formula", "relation", "rollup"]
+            .iter()
+            .any(|t| f["type"] == *t)
+    });
+    computed.sort_by_key(|(_, f)| f["type"] != "relation");
+    for (spec, f) in computed {
+        let mut txn = s.transact_mut();
+        let dbs = txn.get_or_insert_map(roots::DATABASES);
+        let fid = f["id"].as_str().unwrap_or_default();
+        data::define(&mut txn, &dbs, &db_id, fid, spec)?;
+    }
     let mut row_ids = Vec::new();
     if !rows.is_empty() {
         let (update, out) = upsert_rows(&s, &json!({"dbId": db_id, "rows": rows}), max_rows)?;
@@ -539,37 +792,55 @@ pub fn import_sheet(doc: &Doc, input: &Value) -> Step {
 }
 
 pub fn db_add_field(doc: &Doc, input: &Value) -> Step {
-    let db_id = input["dbId"]
-        .as_str()
-        .ok_or_else(|| ToolError::BadInput("dbId is required".into()))?
-        .to_string();
-    let field = field_json(input)?;
-    let fid = field["id"].clone();
-    edit(doc, move |_, txn| {
-        let dbs = txn.get_or_insert_map(roots::DATABASES);
-        let db = sub_map(txn, &dbs, &db_id)
-            .ok_or_else(|| ToolError::NotFound(format!("no database {db_id:?}")))?;
-        let fields = match sub_array(txn, &db, "fields") {
-            Some(a) => a,
-            None => db.insert(txn, "fields", yrs::ArrayPrelim::default()),
-        };
-        fields.push_back(txn, json_to_in("", &field));
-        Ok(json!({"fieldId": fid}))
-    })
+    let mut op = input.clone();
+    op["op"] = json!("addField");
+    let (u, a) = data::db_update(doc, &json!({"dbId": input["dbId"], "ops": [op]}))?;
+    Ok((u, json!({"fieldId": a["fieldIds"][0]})))
 }
 
 // ---------- boards ----------
 
-fn shape_type(kind: &str) -> Result<&'static str, ToolError> {
-    Ok(match kind {
-        "sticky" => "sticky",
-        "rect" => "rect",
-        "ellipse" => "ellipse",
-        "diamond" => "diamond",
-        "text" => "text",
-        "arrow" => "arrow",
-        other => return Err(ToolError::BadInput(format!("unknown shape kind {other:?}"))),
-    })
+/// The base type a kind draws as, and its library entry (`uml:class`) if it is one.
+fn shape_type(kind: &str) -> Result<(&'static str, Option<&'static Value>), ToolError> {
+    if let Some(k) = data::shape_kinds().get(kind) {
+        return Ok((k[0].as_str().unwrap_or("rect"), Some(k)));
+    }
+    Ok((
+        match kind {
+            "sticky" => "sticky",
+            "rect" => "rect",
+            "ellipse" => "ellipse",
+            "diamond" => "diamond",
+            "text" => "text",
+            "arrow" => "arrow",
+            "pen" => "pen",
+            "swatch" => "swatch",
+            "image" => "image",
+            other => {
+                return Err(ToolError::BadInput(format!(
+                    "unknown shape kind {other:?}; canvas_guide with topic \"shapes\" lists them"
+                )));
+            }
+        },
+        None,
+    ))
+}
+
+/// Keys of a shape beyond the short ones, under their stored names (docs/15 §4), from `set`.
+fn extra_keys(
+    v: &mut Value,
+    sh: &Value,
+    n: usize,
+    exists: &dyn Fn(&str) -> bool,
+) -> Result<(), ToolError> {
+    let Some(set) = sh["set"].as_object() else {
+        return Ok(());
+    };
+    data::check_shape(&sh["set"], exists).map_err(|e| data::at(n, e))?;
+    for (k, x) in set {
+        v[k] = x.clone();
+    }
+    Ok(())
 }
 
 /// Sticky fills are `y p b g`; other shapes take a tone name.
@@ -591,6 +862,16 @@ fn fill(kind: &str, tone: Option<&str>) -> Option<String> {
 }
 
 pub fn board_add_shapes(doc: &Doc, input: &Value) -> Step {
+    // A diagram in draw.io or Excalidraw form, already converted (`LiveTools::run`).
+    if input["converted"].is_array() {
+        let mut i = input.clone();
+        i["shapes"] = i["converted"].take();
+        let (u, a) = import_board(doc, &i)?;
+        return Ok((
+            u,
+            json!({"boardId": a["boardId"], "blockId": a["blockId"], "shapeIds": {}, "created": a["shapeIds"]}),
+        ));
+    }
     let shapes = input["shapes"]
         .as_array()
         .filter(|s| !s.is_empty())
@@ -649,8 +930,11 @@ pub fn board_add_shapes(doc: &Doc, input: &Value) -> Step {
     let mut refs = serde_json::Map::new();
     let mut placed: Vec<(String, Value)> = Vec::new();
     let mut slot = 0usize;
+    // A new board starts with a little room around its shapes.
+    let edge = if block.is_some() { 40.0 } else { 0.0 };
     for (n, sh) in shapes.iter().enumerate() {
-        let kind = shape_type(sh["kind"].as_str().unwrap_or("sticky"))?;
+        let named = sh["kind"].as_str().unwrap_or("sticky");
+        let (kind, library) = shape_type(named)?;
         let id = new_id("s");
         if let Some(r) = sh["ref"].as_str() {
             refs.insert(r.to_string(), json!(id));
@@ -662,22 +946,44 @@ pub fn board_add_shapes(doc: &Doc, input: &Value) -> Step {
         let (w, h) = match kind {
             "sticky" => (180.0, 120.0),
             "text" => (200.0, 30.0),
+            "swatch" => (90.0, 90.0),
             _ => (180.0, 100.0),
         };
+        let size = |v: &Value, k: &str, i: usize, d: f64| {
+            let own = v[k].as_f64().filter(|n| *n > 0.0);
+            own.or_else(|| library.and_then(|l| l[i].as_f64()))
+                .unwrap_or(d)
+        };
+        let (w, h) = (size(sh, "w", 1, w), size(sh, "h", 2, h));
         let (gx, gy) = if layout == "flow" {
             (260.0, 0.0)
         } else {
             (220.0, 170.0)
         };
-        let x = sh["x"].as_f64().unwrap_or((slot % cols) as f64 * gx);
-        let y = sh["y"].as_f64().unwrap_or(top + (slot / cols) as f64 * gy);
+        let x = sh["x"].as_f64().unwrap_or(edge + (slot % cols) as f64 * gx);
+        let y = sh["y"]
+            .as_f64()
+            .unwrap_or(edge + top + (slot / cols) as f64 * gy);
         slot += 1;
         let mut v = json!({"type": kind, "x": x, "y": y, "w": w, "h": h});
+        if let Some(l) = library {
+            v["kind"] = json!(named);
+            v["kindVersion"] = json!(1);
+            if l[3].is_string() {
+                v["fill"] = l[3].clone();
+            }
+        }
         if let Some(t) = sh["text"].as_str() {
             v["text"] = json!(t);
         }
         if let Some(f) = fill(kind, sh["tone"].as_str()) {
             v["fill"] = json!(f);
+        }
+        extra_keys(&mut v, sh, n, &|_| true)?;
+        if (kind == "image" && v["src"].is_null()) || (kind == "pen" && v["pts"].is_null()) {
+            return Err(ToolError::BadInput(format!(
+                "shapes[{n}]: an image needs src, a pen stroke needs pts"
+            )));
         }
         placed.push((id, v));
     }
@@ -703,7 +1009,8 @@ pub fn board_add_shapes(doc: &Doc, input: &Value) -> Step {
     };
     let snapshot = placed.clone();
     for (_, v) in placed.iter_mut().filter(|(_, v)| v["type"] == "arrow") {
-        let sh = &shapes[v["n"].as_u64().unwrap_or(0) as usize];
+        let at = v["n"].as_u64().unwrap_or(0) as usize;
+        let sh = &shapes[at];
         let (from, to) = (resolve(&sh["from"]), resolve(&sh["to"]));
         let (Some(from), Some(to)) = (from, to) else {
             return Err(ToolError::BadInput("arrows need from and to".into()));
@@ -719,6 +1026,8 @@ pub fn board_add_shapes(doc: &Doc, input: &Value) -> Step {
         if let Some(t) = sh["text"].as_str() {
             arrow["text"] = json!(t);
         }
+        let there = |i: &str| existing.get(i).is_some() || snapshot.iter().any(|(s, _)| s == i);
+        extra_keys(&mut arrow, sh, at, &there)?;
         *v = arrow;
     }
     {
@@ -736,9 +1045,7 @@ pub fn board_add_shapes(doc: &Doc, input: &Value) -> Step {
         };
         for (id, v) in &placed {
             let m = shapes_map.insert(&mut txn, id.as_str(), MapPrelim::default());
-            for (k, val) in v.as_object().into_iter().flatten() {
-                m.insert(&mut txn, k.as_str(), json_to_any(val));
-            }
+            data::set_shape(&mut txn, &m, v);
             order.push_back(&mut txn, Any::from(id.as_str()));
         }
     }
@@ -755,7 +1062,7 @@ const IMPORT_GAP: f64 = 80.0;
 /// Where an import starts on a new board.
 const IMPORT_ORIGIN: f64 = 40.0;
 
-fn shift_pts(v: &mut Value, dx: f64, dy: f64) {
+pub(super) fn shift_pts(v: &mut Value, dx: f64, dy: f64) {
     if let Some(a) = v.as_array_mut() {
         for p in a.iter_mut() {
             if let Some(q) = p.as_array_mut()

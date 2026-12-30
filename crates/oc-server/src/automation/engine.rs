@@ -934,6 +934,7 @@ mod tests {
             color: "#6b7280".into(),
             origin: "automation:au_1".into(),
             mode_default: crate::ai::tools::WriteMode::Direct,
+            run: None,
         }
     }
 
