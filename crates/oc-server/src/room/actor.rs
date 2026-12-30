@@ -2576,6 +2576,7 @@ impl Room {
                 "CONFLICT: the room is handling a save conflict and is read-only".into(),
             ));
         }
+        self.announce_run().await;
         match self.apply_server_update(update, origin, author).await {
             Ok(_) => Ok(answer),
             Err(PatchFailure::TooLarge) => Err(ToolError::BadInput(

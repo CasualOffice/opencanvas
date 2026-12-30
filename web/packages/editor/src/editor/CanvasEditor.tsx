@@ -392,6 +392,22 @@ export function CanvasEditor(p: EditorProps) {
     };
   }, [editor]);
 
+  // An AI's cursor and typing (docs/45 §4.3), after the first paint.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let off = false;
+    if (!p.nested)
+      void import("../agent/typing")
+        .then((m) => {
+          if (!off && !editor.isDestroyed) stop = m.installTyping(editor, p.awareness);
+        })
+        .catch(() => undefined);
+    return () => {
+      off = true;
+      stop?.();
+    };
+  }, [editor, p.awareness, p.nested]);
+
   // Warm the database/board chunks once the page is idle so inserting one is instant.
   useEffect(() => {
     const t = window.setTimeout(() => {

@@ -14,6 +14,8 @@ each change are in the integration log of [the tracker](docs/10-EXECUTION-TRACKE
   (`run_finish`). The page shows what is still to come and who is writing, with Stop, Keep and
   Undo all. Text a person wrote or changed is only ever suggested on, and those suggestions can now be
   reviewed without the built-in assistant.
+- **You can watch an AI write.** It has a cursor with its name, and its text is typed out as you watch, cell by
+  cell in tables. A suggestion strikes the old words where they stand and shows them once.
 - **Agents as users (OpenCanvas Workspace).** Accounts for your bots, made on the command line or with the admin
   API: someone asks, the agent makes the page and shares it with them. While it works for a person it
   reaches only what both may open.
@@ -34,6 +36,8 @@ each change are in the integration log of [the tracker](docs/10-EXECUTION-TRACKE
 
 ### Changed
 
+- Pages use smaller text, titles, icons and margins; phones keep 16 px text. Charts keep their text size on wide
+  pages instead of growing with them.
 - Workspace: **You** is now three pages, laid out like Settings: Profile, Sign-in and security, AI apps.
 - Signed callbacks without a callback token no longer send an empty `Authorization: Bearer` header.
 

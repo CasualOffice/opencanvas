@@ -72,7 +72,8 @@ Where we can go further: true multiplayer with the agent's caret, whole-run undo
 databases and boards, self-hosting, and any MCP client.
 
 **A limit to be honest about.** MCP delivers a tool call's arguments whole, so an external agent's
-text cannot stream letter by letter. "Live" means section by section. We will not fake typing.
+text cannot stream letter by letter. the text arrives section by section, and each browser types it out behind
+the agent's named cursor (ADR-094, owner 2026-12-30). The document holds the whole text from the start.
 Only the built-in Assistant, whose model stream we hold, could write word by word.
 
 ## 4. Design

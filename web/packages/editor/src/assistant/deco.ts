@@ -8,7 +8,7 @@
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { describe, findBlock, type Suggestion } from "./suggestions";
+import { describe, editRange, findBlock, type Suggestion } from "./suggestions";
 
 export interface DecoModel {
   sel: { from: number; to: number } | null;
@@ -38,13 +38,51 @@ function lastTextblock(node: PMNode, pos: number): number | null {
 
 type SuggModel = Pick<DecoModel, "suggestions" | "focus" | "canAccept" | "onAccept" | "onReject">;
 
-function chip(s: Suggestion, m: SuggModel): HTMLElement {
+/** The words a suggestion takes away, where they stand; null when they cannot all be found. */
+function struck(state: EditorState, s: Suggestion): { from: number; to: number }[] | null {
+  const out: { from: number; to: number }[] = [];
+  for (const o of s.ops) {
+    if (!o.blockId) continue;
+    for (const e of o.textEdits ?? []) {
+      const r = editRange(state, o.blockId, e);
+      if (!r) return null;
+      if (r.to > r.from) out.push(r);
+    }
+    if (o.op !== "replace" && o.op !== "delete") continue;
+    const b = findBlock(state, o.blockId);
+    if (!b) return null;
+    if (b.node.isTextblock) out.push({ from: b.pos + 1, to: b.pos + 1 + b.node.content.size });
+    else
+      b.node.descendants((n, p) => {
+        if (n.isTextblock && n.content.size) out.push({ from: b.pos + 2 + p, to: b.pos + 2 + p + n.content.size });
+        return !n.isTextblock;
+      });
+  }
+  return out;
+}
+
+/** A suggestion that has just come is typed out, like the rest of what an AI writes. */
+function typeOut(el: HTMLElement, text: string, at: number) {
+  if (Math.abs(Date.now() - at) > 5000 || typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches || document.hidden) return;
+  const t0 = performance.now();
+  const cps = Math.max(38, text.length / 3);
+  const all = Array.from(text);
+  el.textContent = "+ ";
+  const step = () => {
+    const n = Math.floor(((performance.now() - t0) / 1000) * cps);
+    el.textContent = "+ " + all.slice(0, n).join("");
+    if (n < all.length) window.setTimeout(step, 30);
+  };
+  window.setTimeout(step, 30);
+}
+
+function chip(s: Suggestion, m: SuggModel, inPlace: boolean): HTMLElement {
   const d = describe(s);
   const wrap = document.createElement("span");
   wrap.className = "ai-sugg" + (m.focus === s.id ? " on" : "");
   wrap.contentEditable = "false";
   wrap.dataset.sugg = s.id;
-  if (d.removed.trim()) {
+  if (!inPlace && d.removed.trim()) {
     const del = document.createElement("del");
     del.className = "ai-del";
     del.textContent = d.removed;
@@ -53,7 +91,9 @@ function chip(s: Suggestion, m: SuggModel): HTMLElement {
   if (d.inserted.length || !d.removed.trim()) {
     const ins = document.createElement("span");
     ins.className = "ai-ins";
-    ins.textContent = "+ " + d.inserted.map((p) => p.text).join("");
+    const text = d.inserted.map((p) => p.text).join("");
+    ins.textContent = "+ " + text;
+    if (s.origin.startsWith("mcp:")) typeOut(ins, text, s.at);
     wrap.append(ins);
   }
   if (m.canAccept) {
@@ -93,8 +133,11 @@ export function suggestionDecorations(state: EditorState, m: SuggModel): Decorat
     if (!b) continue;
     const end = lastTextblock(b.node, b.pos);
     if (end == null) continue;
+    // The old words are struck where they stand; only when they cannot be found, in the chip.
+    const gone = struck(state, s);
+    gone?.forEach((r) => out.push(Decoration.inline(r.from, r.to, { class: "ai-del" })));
     if (m.focus === s.id) out.push(Decoration.node(b.pos, b.pos + b.node.nodeSize, { class: "ai-focus" }));
-    out.push(Decoration.widget(end, () => chip(s, m), { key: `sg:${s.id}:${m.focus === s.id ? 1 : 0}:${m.canAccept ? 1 : 0}`, side: 1, stopEvent: () => true, ignoreSelection: true }));
+    out.push(Decoration.widget(end, () => chip(s, m, !!gone), { key: `sg:${s.id}:${gone ? 1 : 0}:${m.focus === s.id ? 1 : 0}:${m.canAccept ? 1 : 0}`, side: 1, stopEvent: () => true, ignoreSelection: true }));
   }
   return out;
 }

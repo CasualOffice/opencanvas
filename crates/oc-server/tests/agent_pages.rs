@@ -805,3 +805,58 @@ async fn an_agent_uses_every_element_and_undo_all_takes_it_back() {
         "{content}"
     );
 }
+
+/// Browsers type an agent's text out, so they must know before it arrives that it is the agent's:
+/// presence marks it, then the text comes, then the mark goes. A person's text is never marked.
+#[tokio::test]
+async fn presence_says_whose_text_comes_next() {
+    let t = start().await;
+    let tok = token("u_priya", ALL, |_| {});
+    let (file, prices, _) = report(&t, &tok).await;
+    let mut p = open(&t, &file, "u_priya").await;
+    let marks = |p: &Peer| -> Vec<bool> {
+        p.awareness
+            .iter()
+            .flat_map(|u| u.clients.values())
+            .filter_map(|e| serde_json::from_str::<Value>(&e.json).ok())
+            .filter(|v| v["agent"] == true)
+            .map(|v| v["cursor"]["typing"] == true)
+            .collect()
+    };
+    let before = marks(&p).len();
+    let w = call(
+        &t.addr,
+        &tok,
+        "canvas_write",
+        json!({"fileId": file, "sectionId": prices, "markdown": "A costs 10."}),
+    )
+    .await
+    .unwrap();
+    p.settle().await;
+    assert_eq!(marks(&p)[before..], [true, false]);
+
+    // A suggestion adds no text; the agent stands at the words it is about.
+    let block = w["blockIds"][0].as_str().unwrap().to_string();
+    type_after(&p, "A costs 10.", " Really?");
+    p.settle().await;
+    let n = marks(&p).len();
+    let s = call(
+        &t.addr,
+        &tok,
+        "canvas_write",
+        json!({"fileId": file, "sectionId": prices, "markdown": "A costs 12.", "replace": true}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(s["mode"], "suggest");
+    p.settle().await;
+    assert_eq!(marks(&p)[n..], [true, false]);
+    assert_eq!(agent(&p).unwrap()["cursor"]["blockId"], block);
+
+    // A call that fails marks nothing.
+    let n = marks(&p).len();
+    let bad = json!({"fileId": file, "sectionId": "b_none", "markdown": "x"});
+    call(&t.addr, &tok, "canvas_write", bad).await.unwrap_err();
+    p.settle().await;
+    assert!(!marks(&p)[n..].contains(&true));
+}

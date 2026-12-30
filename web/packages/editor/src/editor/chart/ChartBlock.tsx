@@ -5,7 +5,7 @@
 // initial JS). It reads a sheet range (values computed by the sheet engine) or a database grouped
 // by a field, and redraws when either changes, here or from someone else. The data table under
 // it is the accessible fallback (always there for screen readers; shown with the table button).
-import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import type * as Y from "yjs";
 import { ChartArea, ChartColumn, ChartLine, ChartPie, ChartScatter, Donut, Pencil, Table2, type LucideIcon } from "lucide-react";
 import type { BlockEnv } from "@opencanvas/ui";
@@ -205,10 +205,29 @@ export function ChartBlock({ attrs: a, set, doc, dbDoc, sheetDoc = doc, parts, e
 
 /* ------------------------------------------------------------------ drawing */
 
-const W = 560;
 const H = 260;
 
+/** Drawn at the width it has on the page, so its text keeps its size on wide and narrow pages. */
+function useWidth(): [(el: SVGSVGElement | null) => void, number] {
+  const [w, setW] = useState(560);
+  const [el, ref] = useState<SVGSVGElement | null>(null);
+  useLayoutEffect(() => {
+    if (!el) return;
+    const f = () => {
+      const now = Math.round(el.getBoundingClientRect().width);
+      if (now > 0) setW(Math.max(240, now));
+    };
+    f();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(f);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [ref, w];
+}
+
 function Plot({ d, a }: { d: ChartData; a: ChartAttrs }) {
+  const [ref, W] = useWidth();
   if (a.kind === "pie" || a.kind === "donut") return <Pie d={d} donut={a.kind === "donut"} />;
   const scatter = a.kind === "scatter";
   // Scatter: categories that are numbers are x; numbered rows with 2+ series use the first as x.
@@ -247,7 +266,7 @@ function Plot({ d, a }: { d: ChartData; a: ChartAttrs }) {
   else d.categories.forEach((c, i) => i % every === 0 && out.push(<text key={`c${i}`} x={cx(i)} y={H - B + 16} textAnchor="middle">{lab(c)}</text>));
   if (a.kind === "bar") {
     const k = ys.length;
-    const bw = Math.min(42, (band * 0.72) / k);
+    const bw = Math.min(56, (band * 0.72) / k);
     ys.forEach((s, si) =>
       s.values.forEach((val, i) => {
         if (val === null) return;
@@ -276,13 +295,14 @@ function Plot({ d, a }: { d: ChartData; a: ChartAttrs }) {
   if (a.xLabel) out.push(<text key="xl" className="ax" x={L + (W - L - R) / 2} y={H - 6} textAnchor="middle">{a.xLabel}</text>);
   if (a.yLabel) out.push(<text key="yl" className="ax" transform={`translate(12 ${T + (H - T - B) / 2}) rotate(-90)`} textAnchor="middle">{a.yLabel}</text>);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true" focusable="false">
+    <svg ref={ref} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true" focusable="false">
       {out}
     </svg>
   );
 }
 
 function Pie({ d, donut }: { d: ChartData; donut: boolean }) {
+  const [ref, W] = useWidth();
   const vals = (d.series[0]?.values ?? []).map((x) => (x !== null && x > 0 ? x : 0));
   const total = vals.reduce((p, q) => p + q, 0);
   const cx = W / 2;
@@ -301,7 +321,7 @@ function Pie({ d, donut }: { d: ChartData; donut: boolean }) {
     return <path key={i} d={dd} fill={color(i)} stroke="var(--app)" strokeWidth={1.5} />;
   });
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true" focusable="false">
+    <svg ref={ref} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true" focusable="false">
       {total ? slices : <circle cx={cx} cy={cy} r={r} fill="none" stroke="var(--line-2)" />}
       {donut && total ? <text className="v" x={cx} y={cy + 4} textAnchor="middle">{short(total)}</text> : null}
     </svg>

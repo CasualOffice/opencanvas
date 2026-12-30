@@ -23,6 +23,19 @@ impl Room {
         self.server_presence(key, state);
     }
 
+    /// Before an agent's change goes out: whose it is, so that browsers can type it out. Frames
+    /// keep their order, and what people sent before goes first on its own.
+    pub(super) async fn announce_run(&mut self) {
+        let Some(key) = self.runs.writing.clone() else {
+            return;
+        };
+        self.flush_wal().await;
+        if let Some(run) = self.runs.by_key.get_mut(&key) {
+            run.typing = true;
+            self.show_run(&key);
+        }
+    }
+
     fn drop_run(&mut self, key: &str) {
         if let Some(run) = self.runs.by_key.remove(key) {
             self.ai_undo.remove(&run.origin);
@@ -131,6 +144,7 @@ impl Room {
                     summary: None,
                     wrote: vec![],
                     cursor: None,
+                    typing: false,
                     last_call: now,
                     sent: now,
                     closed: false,
@@ -144,12 +158,22 @@ impl Room {
             client: call.info.client.clone(),
             owned: owned.clone(),
         });
-        let mut answer = match self.tool(run, &run_origin, author).await {
+        self.runs.writing = Some(key.clone());
+        let done = self.tool(run, &run_origin, author).await;
+        self.runs.writing = None;
+        let announced = self
+            .runs
+            .by_key
+            .get_mut(&key)
+            .is_some_and(|r| std::mem::take(&mut r.typing));
+        let mut answer = match done {
             Ok(a) => a,
             Err(e) => {
                 // A call that changed nothing does not make a run.
                 if fresh {
                     self.drop_run(&key);
+                } else if announced {
+                    self.show_run(&key);
                 }
                 return Err(e);
             }
@@ -225,8 +249,12 @@ impl Room {
             }
             _ => {}
         }
-        if let Some(last) = ids.last() {
-            run.cursor = Some(last.clone());
+        // A suggestion writes no block: the agent stands at the text it is about.
+        let about = answer["targetIds"]
+            .as_array()
+            .and_then(|a| a.last()?.as_str());
+        if let Some(last) = ids.last().map(String::as_str).or(about) {
+            run.cursor = Some(last.to_string());
         }
         for id in ids {
             if !run.wrote.contains(&id) {

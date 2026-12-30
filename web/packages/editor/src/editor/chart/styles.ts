@@ -14,7 +14,8 @@ const CSS = `
 .occh-ib:focus-visible,.occh button:focus-visible,.occh input:focus-visible,.occh select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .occh-body{display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap}
 .occh-plot{flex:1 1 18rem;min-width:0}
-.occh svg{display:block;width:100%;height:auto;overflow:visible}
+.occh svg{display:block;width:100%;overflow:visible}
+.occh-plot>svg{height:16.25rem}
 .occh svg text{fill:var(--fg-3);font-size:.6875rem;font-family:inherit}
 .occh svg .v{fill:var(--fg-2)}
 .occh svg .ax{fill:var(--fg-2);font-weight:500}

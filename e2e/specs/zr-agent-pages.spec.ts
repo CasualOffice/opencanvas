@@ -61,8 +61,8 @@ test("a page fills in live; Keep ends it; a person's words only get suggestions"
 
   await write(0, "| Site | Seats |\n|---|---|\n| Harbour Street | 64 |");
   await expect(editor(sam).locator("table")).toContainText("Harbour Street");
-  // The name sits above a table, whose own box would cut it off.
-  await expect(sam.oc.locator('.ag-tag[data-ai-agent="Nova"]')).toBeAttached();
+  // Nova has a cursor with its name, like a person.
+  await expect(editor(sam).locator(".ag-caret")).toHaveText("Nova");
   await expect(notes).toHaveText(["What could change the answer"]);
   await expect(sam.oc.getByText("Nova is writing, 1 of 2").first()).toBeVisible();
   await write(1, "The lease may end sooner.");
@@ -82,12 +82,32 @@ test("a page fills in live; Keep ends it; a person's words only get suggestions"
   expect(s.data.mode).toBe("suggest");
   await mcp("run_finish", { fileId });
   await expect(priya.oc.getByText("Nova: 1 to review").first()).toBeVisible();
-  await expect(priya.oc.locator(".ai-sugg .ai-del")).toContainText("Ask legal.");
+  await expect(priya.oc.locator(".ai-del")).toContainText("Ask legal.");
+  // The old words show once, struck where they stand.
+  expect((await editor(priya).innerText()).split("Ask legal.").length).toBe(2);
   await expect(editor(sam)).toContainText(/Ask legal\./);
   await button(priya, "Accept all").click();
   await expect(editor(sam).locator("p", { hasText: "No risks." })).toBeVisible();
   await expect(editor(sam)).not.toContainText("Ask legal.");
   await expect(priya.oc.getByText("Nova: 1 to review")).toHaveCount(0);
+  await close(priya, sam);
+});
+
+test("AI text is typed out behind its cursor while a person writes", async ({ browser }) => {
+  const { priya, sam, write } = await page(browser);
+  const text = "Harbour Street has the most seats, but the rent goes up in the second year and the lease is long.";
+  const seenBy = (p: Person) => editor(p).evaluate((el) => (el as HTMLElement).innerText);
+  await expect(editor(sam).locator(".ag-caret")).toHaveCount(1);
+  await write(0, text);
+  await expect.poll(async () => /Harbour/.test(await seenBy(sam))).toBe(true);
+  // Partly there: it does not appear all at once.
+  expect(await seenBy(sam)).not.toContain("the lease is long.");
+  await expect(editor(sam)).toContainText("the lease is long.");
+  await clickEndOf(priya, "Risks");
+  await priya.page.keyboard.type(" and costs");
+  await expect.poll(() => seenBy(sam)).toContain("Risks and costs");
+  await expect.poll(() => seenBy(sam), { timeout: 15_000 }).toContain(text);
+  await expect.poll(() => seenBy(priya)).toContain(text);
   await close(priya, sam);
 });
 

@@ -118,6 +118,8 @@ pub struct Run {
     /// Top-level blocks it wrote.
     pub wrote: Vec<String>,
     pub cursor: Option<String>,
+    /// The next document update is this agent's: browsers type it out (docs/45 §4.3).
+    pub typing: bool,
     pub last_call: Instant,
     pub sent: Instant,
     /// Kept or undone after a Stop: off the page, but the agent is still refused.
@@ -127,7 +129,16 @@ pub struct Run {
 impl Run {
     /// The presence entry. An agent account looks like any person; your own AI says so.
     pub fn presence(&self) -> Value {
-        let cursor = self.cursor.as_ref().map(|b| json!({"blockId": b}));
+        let cursor = (self.cursor.is_some() || self.typing).then(|| {
+            let mut c = json!({});
+            if let Some(b) = &self.cursor {
+                c["blockId"] = json!(b);
+            }
+            if self.typing {
+                c["typing"] = json!(true);
+            }
+            c
+        });
         if self.info.account {
             return json!({
                 "user": {"id": self.user_id, "name": self.user_name, "color": self.color},
@@ -164,6 +175,8 @@ impl Run {
 #[derive(Default)]
 pub struct Runs {
     pub by_key: HashMap<String, Run>,
+    /// The run whose tool is being applied now.
+    pub writing: Option<String>,
     /// Fingerprints by key and block id. Absent: not read from the store yet.
     pub owned: HashMap<String, HashMap<String, String>>,
 }

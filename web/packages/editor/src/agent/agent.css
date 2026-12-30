@@ -7,8 +7,6 @@
 .ProseMirror .ag-ph span{min-width:0;overflow-wrap:anywhere}
 .ProseMirror .ag-ph.now{border-color:var(--ai-line);background:var(--ai-soft);color:var(--ai)}
 .ProseMirror .ag-ph.now svg{animation:ai-sp 1.2s linear infinite}
-.ProseMirror .ag-tag{height:0;user-select:none}
-.ProseMirror .ag-tag::after{top:0}
 .ag-dot{flex:none;width:.5rem;height:.5rem;border-radius:50%;background:var(--ai)}
-@media print{.ProseMirror .ag-ph,.ProseMirror .ag-tag{display:none}}
+@media print{.ProseMirror .ag-ph{display:none}}
 @media (prefers-reduced-motion:reduce){.ProseMirror .ag-ph.now svg{animation:none}}

@@ -2,8 +2,8 @@
 // Copyright 2026 CasualOffice
 
 // What an agent's run draws in the page (docs/45 §4.3): a note under each heading it has still to
-// fill, its name on the block it last wrote and, without the assistant, its suggestions. Notes are
-// decorations: they are never in the document, so no saved file can hold one.
+// fill and, without the assistant, its suggestions. Its cursor is ./typing. Notes are decorations:
+// they are never in the document, so no saved file can hold one.
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { suggestionDecorations } from "../assistant/deco";
@@ -32,14 +32,6 @@ function note(text: string, now: boolean): HTMLElement {
   return el;
 }
 
-function tag(client: string): HTMLElement {
-  const el = document.createElement("div");
-  el.className = "ai-touch ag-tag";
-  el.contentEditable = "false";
-  el.dataset.aiAgent = client;
-  return el;
-}
-
 export function agentDecorations(state: EditorState, m: AgentDeco): DecorationSet {
   const out = suggestionDecorations(state, { ...m, focus: null });
   for (const r of m.runs) {
@@ -51,11 +43,6 @@ export function agentDecorations(state: EditorState, m: AgentDeco): DecorationSe
       const text = s.intent || "Coming up";
       out.push(Decoration.widget(b.pos + b.node.nodeSize, () => note(text, s === next), { key: `ag:${s.id}:${s === next ? 1 : 0}:${text}`, side: -1, ignoreSelection: true }));
     }
-    const at = r.blockId ? findBlock(state, r.blockId) : null;
-    if (at?.node.type.name === "table") {
-      // A table scrolls sideways in its own box, which would cut the name off: it goes above.
-      out.push(Decoration.widget(at.pos, () => tag(r.client), { key: `ag-tag:${r.client}`, side: -1, ignoreSelection: true }));
-    } else if (at) out.push(Decoration.node(at.pos, at.pos + at.node.nodeSize, { class: "ai-touch", "data-ai-agent": r.client }));
   }
   return DecorationSet.create(state.doc, out);
 }
