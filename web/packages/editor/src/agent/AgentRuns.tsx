@@ -8,10 +8,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Role } from "@opencanvas/ui";
 import type { Collab } from "../lib/session";
-import { toast } from "../lib/store";
+import { toast, useStore } from "../lib/store";
 import { acceptNotice, acceptSuggestion, readSuggestions, rejectSuggestion, suggestionsRoot, type Suggestion } from "../assistant/suggestions";
 import { agentKey, agentPlugin, type AgentDeco } from "./deco";
 import { pickBar, readRuns, type AgentRun } from "./model";
+import { typingRuns } from "./state";
 import "../assistant/assistant.css";
 import "./agent.css";
 
@@ -81,14 +82,24 @@ export default function AgentRuns({ editor, collab, meId, role, compact, suggest
     if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(agentKey, modelRef.current).setMeta("addToHistory", false));
   }, [editor, key]);
 
-  const bar = pickBar(runs, suggs, meId);
+  // Its last words may still be appearing after the app is done: it is writing until they are there.
+  const typing = useStore(typingRuns);
+  const bar = pickBar(runs.map((r) => (r.status === "done" && typing.includes(r.id) ? { ...r, status: "writing" } : r)), suggs, meId);
   const writing = bar?.kind === "writing" ? bar.run : null;
   useEffect(() => {
     if (!writing) return setFollow(false);
-    if (!follow || !writing.blockId) return;
-    const el = editor.view.dom.querySelector(".ai-touch");
-    el?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
-  }, [follow, writing, editor]);
+    if (!follow) return;
+    const see = () => {
+      const el = editor.view.dom.querySelector(".ag-caret, .ag-at");
+      const y = el?.getBoundingClientRect().top;
+      // Near the middle is in view: the page does not move with every line.
+      if (el && y != null && (y < innerHeight * 0.2 || y > innerHeight * 0.7))
+        el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+    };
+    see();
+    const t = window.setInterval(see, 500);
+    return () => window.clearInterval(t);
+  }, [follow, !writing, editor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = (t: "run-stop" | "run-keep" | "run-undo", run: AgentRun) => collab.sendControl({ t, runId: run.id });
   const phone = compact ? " phone" : "";

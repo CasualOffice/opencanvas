@@ -1135,7 +1135,7 @@ function Workspace({ session, collab, demo, onReboot }: { session: Session; coll
   const follow = useCallback(
     (p: Peer, start?: boolean) => {
       if (p.agent) {
-        const el = scrollRef.current?.querySelector(".ai-touch, .ai-new");
+        const el = scrollRef.current?.querySelector(".ai-touch, .ai-new, .ag-caret, .ag-at");
         if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
         else toast(`${p.name === "Assistant" ? "The assistant" : p.name} is working on this canvas`, { icon: "sparkles" });
         return;

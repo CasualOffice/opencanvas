@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * Copyright 2026 CasualOffice */
+
+/* An AI's cursor and typing (docs/prototypes/ai-typing). The cursor is a person's cursor. */
+.ProseMirror .ag-hide{display:none!important}
+.ProseMirror .ag-caret{border-color:var(--ai);user-select:none}
+.ProseMirror .ag-caret .collaboration-carets__label{background:var(--ai);color:var(--ai-on);animation:none}
+.ProseMirror .ag-caret.idle{animation:ag-blink 1.1s steps(2,start) infinite}
+@keyframes ag-blink{50%{border-color:transparent}}
+/* A table scrolls in its own box, which would cut a label above its first row. */
+.ProseMirror .tableWrapper .ag-caret .collaboration-carets__label{left:.25rem;bottom:auto;top:0;border-radius:.25rem}
+/* Blocks without text of their own (sheets, charts, boards) get an outline and the name. */
+.ProseMirror .ag-at{position:relative;border-radius:.625rem;outline:2px solid var(--ag,var(--ai));outline-offset:2px}
+.ProseMirror .ag-at::after{content:attr(data-ai-agent);position:absolute;top:-1.125rem;left:0;z-index:4;padding:0 .3125rem;border-radius:.25rem .25rem .25rem 1px;background:var(--ag,var(--ai));color:var(--ag-on,var(--ai-on));font:600 .6563rem/1rem var(--font);pointer-events:none}
+@media print{.ProseMirror .ag-caret,.ProseMirror .ag-at::after{display:none}.ProseMirror .ag-at{outline:0}.ProseMirror .ag-hide{display:revert!important}}
+@media (prefers-reduced-motion:reduce){.ProseMirror .ag-caret.idle{animation:none}}

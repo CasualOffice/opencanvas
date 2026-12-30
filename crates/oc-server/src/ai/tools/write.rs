@@ -441,13 +441,18 @@ fn suggest(doc: &Doc, ops: &[Value], asked: &[Value], d: &Value, w: &Writer) -> 
         "ops": resolved, "status": "pending", "at": crate::util::now_ms(),
     });
     let sid = id.clone();
+    let targets: Vec<Value> = ops
+        .iter()
+        .map(|o| o["blockId"].clone())
+        .filter(Value::is_string)
+        .collect();
     let doc_rev = rev(&d["content"]);
     edit(doc, move |_, txn| {
         let map = txn.get_or_insert_map(SUGGESTIONS);
         map.insert(txn, sid.as_str(), json_to_any(&record));
         Ok(
             json!({"applied": 0, "mode": "suggest", "suggestionId": sid, "blockIds": [],
-            "rev": doc_rev}),
+            "targetIds": targets, "rev": doc_rev}),
         )
     })
 }

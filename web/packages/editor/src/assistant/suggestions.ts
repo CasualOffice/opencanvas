@@ -190,8 +190,17 @@ class Refused extends Error {
 function applyTextEdit(tr: Transaction, blockId: string, e: TextEdit) {
   const schema = tr.doc.type.schema;
   const link = schema.marks.link;
-  const b = findBlock(tr, blockId);
-  if (!b) throw new Refused("stale");
+  const at = editRange(tr, blockId, e);
+  if (!at) throw new Refused("stale");
+  const { inserted } = diffEdit(e);
+  const nodes = pieces(inserted).filter((pc) => pc.text).map((pc) => schema.text(pc.text, pc.href && link ? [link.create({ href: pc.href })] : []));
+  tr.replaceWith(at.from, at.to, nodes);
+}
+
+/** What a text edit takes away, as positions in the document; null when its text has changed. */
+export function editRange(state: { doc: PMNode }, blockId: string, e: TextEdit): { from: number; to: number } | null {
+  const b = findBlock(state, blockId);
+  if (!b) return null;
   // Text positions inside the block.
   let text = "";
   const at: number[] = [];
@@ -200,14 +209,12 @@ function applyTextEdit(tr: Transaction, blockId: string, e: TextEdit) {
     return true;
   });
   const i = text.indexOf(e.find);
-  if (i < 0) throw new Refused("stale");
-  const { removed, inserted } = diffEdit(e);
+  if (i < 0) return null;
+  const { removed } = diffEdit(e);
   let p = 0;
   while (p < e.find.length && p < e.replace.length && e.find[p] === e.replace[p]) p++;
   const from = i + p < at.length ? at[i + p] : at.length ? at[at.length - 1] + 1 : b.pos + 1;
-  const to = from + removed.length;
-  const nodes = pieces(inserted).filter((pc) => pc.text).map((pc) => schema.text(pc.text, pc.href && link ? [link.create({ href: pc.href })] : []));
-  tr.replaceWith(from, to, nodes);
+  return { from, to: from + removed.length };
 }
 
 /** Puts `nodes` in place of `size` positions at `pos`, only where the schema allows it. A list

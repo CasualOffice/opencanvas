@@ -467,6 +467,7 @@ Owner request 2026-12-29: MCP first, agents write and present their answers on a
 | AP-17 | Agent evals: 20 fixed tasks run by real clients, results published. Starts with AP-1 | Todo | M; needs AP-07 |
 | AP-22 | AI can use every element (ADR-092, docs/45 §4.5a): `db_update`, `sheet_read`, `sheet_write`, `board_update`, `canvas_set`, `comment_resolve`, `asset_add`, all library shapes, charts by A1 range | Review | L; owner 2026-12-29: "ai can use every things .. not just ew things and element" |
 | AP-23 | Personal tokens: connect your own AI by configuration (ADR-093) | Review | M; `ai_tokens.rs`, `0005_ai_tokens` (both dialects; MySQL not run), command line, API, `WS_AI_TOKENS`. Needs AP-13 before it ships |
+| AP-24 | The AI has a cursor and types like a person; smaller page sizes; charts keep their text size | Built 2026-12-30 in the editor at the owner's word, and shown on the try-out server | ADR-094; `web/packages/editor/src/agent/typing.ts`, `room/run_actor.rs` (`announce_run`); `typing.test.ts`, `agent_pages.rs`, `zr-agent-pages.spec.ts` |
 
 ## Workspace UI and UX audit ([docs/43](43-WORKSPACE-AUDIT.md))
 
