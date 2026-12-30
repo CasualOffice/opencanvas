@@ -273,7 +273,7 @@ async fn an_agent_works_for_people_like_a_colleague() {
         .tool(
             key,
             "canvas_share",
-            json!({"fileId": file, "people": ["u_x"], "role": "view"}),
+            json!({"fileId": file, "people": ["u_x"], "role": "view", "asker": asha_id}),
         )
         .await
         .unwrap_err();
@@ -577,4 +577,91 @@ async fn tokens_from_the_command_line_and_the_operators_switch() {
         off.api("GET", "/me/ai-tokens", &c, json!({})).await.1["enabled"],
         false
     );
+}
+
+/// AP-13: an agent never does for someone what that person may not do.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_agent_shares_only_what_the_person_asking_may_share() {
+    let t = start().await;
+    let priya = owner(&t).await;
+    let (asha, asha_id) = t.member(&priya, "Asha Rao", "asha@acme.example").await;
+    let (ravi, ravi_id) = t.member(&priya, "Ravi Shah", "ravi@acme.example").await;
+    let agent = async |name: &str| {
+        let (s, v) = t
+            .api("POST", "/admin/agents", &priya, json!({"name": name}))
+            .await;
+        assert_eq!(s, 201, "{v}");
+        let s = |k: &str| v[k].as_str().unwrap().to_string();
+        (s("id"), s("key"))
+    };
+    let (bot, key) = agent("Report Agent").await;
+    let (other, _) = agent("Other Agent").await;
+
+    // Asha's private page, which both agents may change and share.
+    let wid: String = sqlx::query_scalar("SELECT id FROM workspaces WHERE personal_owner = ?")
+        .bind(&asha_id)
+        .fetch_one(&t.ws.db.pool)
+        .await
+        .unwrap();
+    let new = json!({"workspaceId": wid, "name": "Hiring plan"});
+    let (_, v) = t.api("POST", "/canvases", &asha, new).await;
+    let private = v["id"].as_str().unwrap().to_string();
+    let path = format!("/canvases/{private}/shares");
+    for a in [&bot, &other] {
+        let to = json!({"principalKind": "user", "principalId": a, "role": "full"});
+        assert_eq!(t.api("PUT", &path, &asha, to).await.0, 200);
+    }
+    // And a page the agent made for her.
+    let made = json!({"title": "Pay review", "asker": asha_id});
+    let made = t.tool(&key, "canvas_create", made).await.unwrap();
+    let made = made["fileId"].as_str().unwrap().to_string();
+
+    let share = async |file: &str, asker: Option<&str>| {
+        let mut a = json!({"fileId": file, "people": [ravi_id], "role": "full"});
+        if let Some(who) = asker {
+            a["asker"] = json!(who);
+        }
+        t.tool(&key, "canvas_share", a).await
+    };
+    for file in [&private, &made] {
+        for asker in [Some(ravi_id.as_str()), Some(&bot), Some(&other), None] {
+            let r = share(file, asker).await;
+            assert!(r.is_err(), "shared {file} for {asker:?}: {r:?}");
+        }
+        let open = format!("/canvases/{file}/launch");
+        assert_ne!(t.api("POST", &open, &ravi, json!({})).await.0, 200);
+    }
+    // Naming itself, or another agent, is not naming a person.
+    for asker in [&bot, &other] {
+        let a = json!({"fileId": private, "asker": asker});
+        let e = t.tool(&key, "canvas_read", a).await.unwrap_err();
+        assert!(e.contains("person"), "{e}");
+    }
+    // Edit access is not enough to share; full access is.
+    let to = json!({"principalKind": "user", "principalId": ravi_id, "role": "edit"});
+    assert_eq!(t.api("PUT", &path, &asha, to).await.0, 200);
+    assert!(share(&private, Some(&ravi_id)).await.is_err());
+    share(&private, Some(&asha_id)).await.unwrap();
+
+    // Its own page, made for nobody, is its to share.
+    let own = json!({"title": "Nightly numbers"});
+    let own = t.tool(&key, "canvas_create", own).await.unwrap();
+    share(own["fileId"].as_str().unwrap(), None).await.unwrap();
+}
+
+/// AP-13: wrong keys from anywhere never lock out an app that is already connected, and a
+/// limited request is told to wait, not that its token is bad.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_flood_of_wrong_keys_does_not_lock_anyone_out() {
+    let t = start().await;
+    let priya = owner(&t).await;
+    let new = json!({"name": "Report Agent"});
+    let (_, v) = t.api("POST", "/admin/agents", &priya, new).await;
+    let key = v["key"].as_str().unwrap();
+    let mut seen = std::collections::HashSet::new();
+    for i in 0..60 {
+        seen.insert(t.rpc(&format!("oca_bad{i}"), "ping", json!({})).await.0);
+    }
+    assert_eq!(seen, [401, 429].into(), "wrong keys, then too many of them");
+    assert_eq!(t.rpc(key, "ping", json!({})).await.0, 429, "not 401");
 }

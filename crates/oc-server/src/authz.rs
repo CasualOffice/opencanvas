@@ -122,6 +122,11 @@ pub fn rank(r: Role) -> u8 {
     }
 }
 
+/// An agent that names itself, or another agent, as the one who asks (AP-13).
+pub fn not_a_person() -> ToolError {
+    ToolError::Forbidden("asker must be a person, not an agent account".into())
+}
+
 fn min_role(a: Role, b: Role) -> Role {
     if rank(a) <= rank(b) { a } else { b }
 }
@@ -342,7 +347,13 @@ impl Principal {
             return Ok(None);
         };
         match self.asker.as_deref() {
-            Some(asker) => Ok(ask(asker).await?.role.map(|r| min_role(role, r))),
+            Some(asker) => {
+                let theirs = ask(asker).await?;
+                if theirs.agent || asker == self.sub {
+                    return Err(not_a_person());
+                }
+                Ok(theirs.role.map(|r| min_role(role, r)))
+            }
             None if own.owner => Ok(Some(role)),
             None => Err(ToolError::Forbidden(
                 "ASKER_REQUIRED: say who you are doing this for: send their person id as `asker` \

@@ -193,6 +193,14 @@ pub fn client_ip(parts_ext: &axum::http::Extensions, headers: &HeaderMap) -> Opt
     parts_ext.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip())
 }
 
+/// Tells the engine in this process the caller's address, for its limits.
+pub async fn mark_client(mut r: axum::extract::Request) -> axum::extract::Request {
+    if let Some(ip) = client_ip(r.extensions(), r.headers()) {
+        r.extensions_mut().insert(oc_server::util::ClientIp(ip));
+    }
+    r
+}
+
 /// From the same machine, with no proxy in between (the setup code is skipped, docs/40 §9.3).
 pub fn is_loopback(parts_ext: &axum::http::Extensions, headers: &HeaderMap) -> bool {
     let peer = parts_ext.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip());

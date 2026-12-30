@@ -810,6 +810,9 @@ async fn access(
     let Some(role) = snap.can_open(&q.user_id, &c.id) else {
         return Json(json!({"role": "none"})).into_response();
     };
+    let Ok(agent) = crate::agents::is_agent(&ws, &q.user_id).await else {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, "db");
+    };
     let path: String = model::location(&ws, &c)
         .await
         .unwrap_or_default()
@@ -821,6 +824,7 @@ async fn access(
         "name": c.name,
         "path": path,
         "owner": c.created_by == q.user_id,
+        "agent": agent,
         "callbackToken": callback_token(&ws.secrets.token_key, &c.id, &q.user_id),
     }))
     .into_response()

@@ -208,6 +208,10 @@ fn inline_into(src: &str, marks: &[Value], out: &mut Vec<Value>, depth: usize) {
     };
     let mut links = None;
     let mut unclosed = [false; 2];
+    // Marks with no closing one from here on, and the last `)`, so neither is looked for again
+    // by every mark or link that follows (AP-13).
+    let mut open_marks = [false; 5];
+    let last_paren = src.rfind(')').unwrap_or(0);
     let mut i = 0;
     while i < src.len() {
         let rest = &src[i..];
@@ -241,13 +245,17 @@ fn inline_into(src: &str, marks: &[Value], out: &mut Vec<Value>, depth: usize) {
             ("_", "italic"),
         ];
         let mut matched = false;
-        for (delim, mark) in pairs {
+        for (n, (delim, mark)) in pairs.into_iter().enumerate() {
             if !rest.starts_with(delim) || (delim.starts_with('_') && prev_alnum) {
                 continue;
             }
             let body = &rest[delim.len()..];
+            if open_marks[n] || body.starts_with(' ') {
+                continue;
+            }
             let close = find_closing(body, delim);
-            if let Some(end) = close.filter(|e| *e > 0 && !body.starts_with(' ')) {
+            open_marks[n] = close.is_none();
+            if let Some(end) = close.filter(|e| *e > 0) {
                 flush(&mut buf, out);
                 inline_into(
                     &body[..end],
@@ -268,6 +276,7 @@ fn inline_into(src: &str, marks: &[Value], out: &mut Vec<Value>, depth: usize) {
                 .get_or_insert_with(|| labels(src))
                 .get(&i)
                 .map(|e| e - i)
+            && i + mid + 2 <= last_paren
             && let Some(close) = rest[mid + 2..].find(')')
         {
             let label = &rest[1..mid];
@@ -484,6 +493,20 @@ mod tests {
             ]
         );
         assert_eq!(v[6]["marks"][0]["attrs"]["href"], "https://x.dev");
+    }
+
+    /// AP-13: unclosed marks cost one look ahead, not one for each.
+    #[test]
+    fn unclosed_marks_are_cheap() {
+        for unit in [
+            "**a ", "*a ", "a _b ", "~~a ", "__a ", "[a](b ", "`` a", "** x",
+        ] {
+            let src = format!("{} end**", unit.repeat(40_000 / unit.len()));
+            let at = std::time::Instant::now();
+            inline_markdown(&src);
+            let took = at.elapsed();
+            assert!(took.as_millis() < 1_500, "{unit:?} took {took:?}");
+        }
     }
 
     #[test]

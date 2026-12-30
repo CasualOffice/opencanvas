@@ -107,6 +107,18 @@ pub fn file_policy(host: &HostConfig) -> Policy {
     }
 }
 
+/// Pages one person or agent makes over MCP: `[host.api] creates_per_hour` (default 20).
+pub fn create_policy(host: &HostConfig) -> Policy {
+    let burst = num(&host.api, "creates_per_hour")
+        .unwrap_or(20.0)
+        .clamp(1.0, 100_000.0);
+    Policy {
+        name: "creates",
+        rate: burst / 3600.0,
+        burst,
+    }
+}
+
 /// Token bucket in Redis: refill by elapsed time (the caller's clock), take one if there is
 /// one; answers `{ok, tokens}`.
 const BUCKET: &str = r"

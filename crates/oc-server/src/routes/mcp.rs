@@ -169,10 +169,20 @@ fn tool_result_replayed(out: Result<(Value, bool), ToolError>) -> Value {
     }
 }
 
+fn too_many(seconds: u64) -> Response {
+    (
+        StatusCode::TOO_MANY_REQUESTS,
+        [(header::RETRY_AFTER, seconds.to_string())],
+        Json(json!({"error": "RATE_LIMITED", "retryAfterMs": seconds * 1000})),
+    )
+        .into_response()
+}
+
 /// `POST /mcp/{hostId}`: one JSON-RPC message per request.
 pub async fn mcp(
     State(state): State<SharedState>,
     Path(host_id): Path<String>,
+    ext: axum::http::Extensions,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -198,14 +208,25 @@ pub async fn mcp(
     // short-lived token everyone else uses.
     let exchanged;
     let token = if super::mcp_pages::is_agent_key(token) {
-        match super::mcp_pages::exchange_key(&state, &host, token, &resource_uri(&base, &host.id))
-            .await
-        {
-            Some(t) => {
+        use super::mcp_pages::Exchange;
+        let audience = resource_uri(&base, &host.id);
+        let from = crate::util::peer_ip(&ext);
+        match super::mcp_pages::exchange_key(&state, &host, token, &audience, from).await {
+            Exchange::Token(t) => {
                 exchanged = t;
                 exchanged.as_str()
             }
-            None => return unauthorized(&base, &host.id, Some("invalid_token")),
+            Exchange::Unknown => return unauthorized(&base, &host.id, Some("invalid_token")),
+            // Not "invalid": the app would throw a good token away.
+            Exchange::Wait(s) => return too_many(s),
+            Exchange::HostDown => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    [(header::RETRY_AFTER, "5")],
+                    Json(json!({"error": "HOST_UNAVAILABLE"})),
+                )
+                    .into_response();
+            }
         }
     } else {
         token
@@ -252,13 +273,7 @@ pub async fn mcp(
         )
         .await;
     if !limit.ok {
-        let wait = limit.retry_after.to_string();
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            [(header::RETRY_AFTER, wait.as_str())],
-            Json(json!({"error": "RATE_LIMITED", "retryAfterMs": limit.retry_after * 1000})),
-        )
-            .into_response();
+        return too_many(limit.retry_after);
     }
     let Ok(msg) = serde_json::from_slice::<Value>(&body) else {
         return rpc_error(&Value::Null, -32700, "parse error");
@@ -355,6 +370,10 @@ pub async fn mcp(
                     .and_then(|a| a.remove("asker"))
                     .and_then(|v| v.as_str().map(str::to_string))
                     .filter(|a| !a.is_empty() && a.len() <= 256);
+                if caller.asker.as_deref() == Some(caller.sub.as_str()) {
+                    let e = crate::authz::not_a_person();
+                    return rpc_result(&id, tool_result(Err(e)));
+                }
                 if ["canvas_graph", "canvas_backlinks"].contains(&name)
                     || name.starts_with("canvas_automation")
                 {
